@@ -1,5 +1,13 @@
 # @fungi.computer/watchdog
 
+## 0.1.8
+
+### Patch Changes
+
+- Changes since 0.1.7:
+
+  - fix(hub): bound team renewal and receipt history
+
 ## 0.1.7
 
 ### Patch Changes

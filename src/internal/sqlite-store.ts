@@ -21,6 +21,7 @@ import type {
   WatchdogSettledRecord,
   WatchdogSqliteOwner,
   WatchdogSqliteRow,
+  WatchdogSqliteValue,
   WatchdogStoredJob,
   WatchdogTransactionalProjection,
   WatchdogWakeState,
@@ -410,6 +411,53 @@ function readSettled(
     if (parsed.job.state !== "settled") throw unavailable();
     return { sequence: parsed.row.sequence, job: parsed.job };
   });
+}
+
+/**
+ * Forget only settled rows at or below an owner's durably consumed cursor.
+ * The owner supplies the minimum of every consumer in this lane; omitted or
+ * uncommitted cursors must be treated as zero. Each sweep deletes at most 500.
+ */
+export function pruneSettledJobs(
+  owner: WatchdogSqliteOwner,
+  input: Readonly<{
+    lane: string;
+    throughSequence: number;
+    limit?: number;
+    /** Trusted owner SQL selecting job IDs still read after settlement. May
+     * correlate with watchdog_jobs.queue_name; values remain bound parameters. */
+    retainFromSelect?: Readonly<{
+      text: string;
+      values: readonly WatchdogSqliteValue[];
+    }>;
+  }>,
+): number {
+  const lane = Schema.decodeUnknownSync(laneSchema)(input.lane);
+  const through = Schema.decodeUnknownSync(
+    Schema.Int.check(
+      Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+    ),
+  )(input.throughSequence);
+  const limit = Schema.decodeUnknownSync(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 500 })),
+  )(input.limit ?? 500);
+  return owner.transactionSync(
+    () =>
+      owner.sql
+        .exec(
+          `DELETE FROM watchdog_jobs WHERE sequence IN (
+    SELECT sequence FROM watchdog_jobs
+    WHERE lane=? AND state='settled' AND sequence<=?
+      ${input.retainFromSelect === undefined ? "" : `AND job_id NOT IN (${input.retainFromSelect.text})`}
+    ORDER BY sequence LIMIT ?
+  ) RETURNING sequence`,
+          lane,
+          through,
+          ...(input.retainFromSelect?.values ?? []),
+          limit,
+        )
+        .toArray().length,
+  );
 }
 
 function readQueueHead(

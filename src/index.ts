@@ -8,6 +8,7 @@ import { adaptPromiseWatchdogHost } from "./internal/promise-watchdog-host.js";
 import { WatchdogError } from "./internal/watchdog-error.js";
 
 export { WatchdogError } from "./internal/watchdog-error.js";
+export { pruneSettledJobs } from "./internal/sqlite-store.js";
 export {
   WatchdogCompletingJobSchema,
   WatchdogCancellationIntentSchema,

@@ -193,6 +193,29 @@ const Watchdog: WatchdogApi;
 
 Promise facade over the canonical Effect-owned runtime.
 
+## Functions
+
+### pruneSettledJobs()
+
+```ts
+function pruneSettledJobs(owner, input): number;
+```
+
+Forget only settled rows at or below an owner's durably consumed cursor. The
+owner supplies the minimum of every consumer in this lane; omitted or
+uncommitted cursors must be treated as zero. Each sweep deletes at most 500.
+
+#### Parameters
+
+| Parameter | Type                                                                                                                                                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `owner`   | [`WatchdogSqliteOwner`](effect.md#watchdogsqliteowner)                                                                                                                                                                          |
+| `input`   | `Readonly`\<\{ `lane`: `string`; `throughSequence`: `number`; `limit?`: `number`; `retainFromSelect?`: `Readonly`\<\{ `text`: `string`; `values`: readonly [`WatchdogSqliteValue`](effect.md#watchdogsqlitevalue)[]; \}\>; \}\> |
+
+#### Returns
+
+`number`
+
 ## References
 
 ### WatchdogCompletingJobSchema

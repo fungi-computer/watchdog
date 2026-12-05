@@ -282,6 +282,16 @@ job ID. `wakeState(now)` still covers both partitions. These owner-local
 operations require no stored schema change and do not change the D1 or
 PostgreSQL adapters.
 
+For owner-local SQLite, `pruneSettledJobs(owner, { lane, throughSequence })`
+removes at most 500 settled rows at or below a durably consumed cursor. Supply
+the minimum cursor of **every** consumer, including stopped consumers that may
+resume. A missing cursor is zero. Queued, running and completing jobs survive.
+Schedule another sweep when the returned count is 500. Owners that still read
+selected terminal jobs can supply `retainFromSelect`, a trusted, parameterized
+SQLite query selecting the job IDs to keep. This is host code, never caller SQL.
+The host remains responsible for bounding that retained set and for preserving
+its request replay contract after old jobs are removed.
+
 ## Shared D1 and PostgreSQL storage
 
 `@fungi.computer/watchdog/d1` exports `createD1Watchdog` and `watchdogD1Schema`.
