@@ -97,3 +97,24 @@ export function purgeD1Queues(
     },
   ];
 }
+
+/** Retire a bounded page of settled jobs named by trusted retired producer facts.
+ * D1 has no public settled-stream cursor. The producer must close replay and
+ * receipt reads before committing these statements in its own native batch.
+ */
+export function purgeD1SettledJobs(
+  source: D1PurgeStatement,
+  limit: number,
+): readonly D1PurgeStatement[] {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000)
+    throw new RangeError("Settled job purge limit must be between 1 and 1000");
+  return [
+    {
+      text: `DELETE FROM watchdog_jobs WHERE state='settled' AND job_id IN (
+      SELECT j.job_id FROM (${source.text}) AS retired CROSS JOIN watchdog_jobs j ON j.job_id=retired.job_id
+      WHERE j.state='settled' LIMIT ?${String(source.values.length + 1)}
+    )`,
+      values: [...source.values, limit],
+    },
+  ];
+}

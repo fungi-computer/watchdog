@@ -1,5 +1,14 @@
 # @fungi.computer/watchdog
 
+## 0.2.0
+
+### Minor Changes
+
+- Changes since 0.1.9:
+
+  - fix(watchdog): select settled d1 jobs before bounding a purge
+  - feat(billing): preserve daily totals when retiring old settled turns
+
 ## 0.1.9
 
 ### Patch Changes
