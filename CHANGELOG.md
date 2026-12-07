@@ -1,5 +1,14 @@
 # @fungi.computer/watchdog
 
+## 0.1.9
+
+### Patch Changes
+
+- Changes since 0.1.8:
+
+  - fix(hub): defer held App deliveries through Watchdog and Post, not
+    Watchdog's table
+
 ## 0.1.8
 
 ### Patch Changes

@@ -189,6 +189,12 @@ export type WatchdogTransactionalProjection = Readonly<{
   enqueueAcceptedJob: (job: WatchdogQueuedJob) => void;
   /** Expedite existing queued work without changing its charged attempt count. */
   expediteQueuedJob: (jobId: string, now: number) => boolean;
+  /**
+   * Hold queued work that is due at `now` until `until`, without charging an
+   * attempt. Work already waiting on a later deadline is left as it is;
+   * `expediteQueuedJob` makes it due again.
+   */
+  deferQueuedJob: (jobId: string, now: number, until: number) => boolean;
   /** Records or replays cancellation without interpreting the payload. */
   recordCancellationIntent: (
     intent: WatchdogCancellationIntent,

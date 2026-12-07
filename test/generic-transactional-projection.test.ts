@@ -126,3 +126,46 @@ it("keeps owner-atomic ingest and cancellation generic and idempotent", async ()
     fixture.close();
   }
 });
+
+it("defers queued work that is due without charging an attempt, and leaves later deadlines alone", async () => {
+  const fixture = createSqliteOwnerFixture();
+  try {
+    const runtime = await Effect.runPromise(
+      makeRuntime({
+        owner: fixture.owner,
+        executor: {
+          execute: () => Effect.succeed({ kind: "completed" as const }),
+        },
+        isAlive: () => Effect.succeed(true),
+        wake: { recompute: () => Effect.void },
+      }),
+    );
+    const { transactional } = runtime;
+    fixture.owner.transactionSync(() => {
+      transactional.enqueueAcceptedJob({
+        ...job,
+        jobId: "due",
+        notBefore: 100,
+      });
+      transactional.enqueueAcceptedJob({
+        ...job,
+        jobId: "later",
+        notBefore: 9_000,
+      });
+    });
+    expect(transactional.deferQueuedJob("due", 1_000, 5_000)).toBe(true);
+    expect(transactional.readJob("due")).toEqual({
+      state: "queued",
+      notBefore: 5_000,
+    });
+    // Already deferred, and already waiting past `until`: neither moves.
+    expect(transactional.deferQueuedJob("due", 1_000, 5_000)).toBe(false);
+    expect(transactional.deferQueuedJob("later", 1_000, 5_000)).toBe(false);
+    expect(transactional.readJob("later")?.notBefore).toBe(9_000);
+    // Expediting brings it back without a charged attempt.
+    expect(transactional.expediteQueuedJob("due", 1_000)).toBe(true);
+    expect(transactional.readJob("due")?.notBefore).toBe(1_000);
+  } finally {
+    fixture.close();
+  }
+});

@@ -801,6 +801,21 @@ export function openSqliteState(
           .toArray().length === 1
       );
     },
+    deferQueuedJob: (jobId, now, until) => {
+      parseWakeTime(now);
+      parseWakeTime(until);
+      return (
+        owner.sql
+          .exec(
+            "UPDATE watchdog_jobs SET not_before=? WHERE job_id=? AND state='queued' AND not_before<=? AND not_before<? RETURNING job_id",
+            until,
+            jobId,
+            now,
+            until,
+          )
+          .toArray().length === 1
+      );
+    },
     readQueueHead: (queue) => readQueueHead(owner, queue),
     readLatestSettledJob: (queue) => readLatestSettledJob(owner, queue),
     enqueueAcceptedJob: (job) => {
