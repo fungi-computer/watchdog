@@ -596,7 +596,6 @@ function enqueue(
     if (
       prior.job.queue !== job.queue ||
       prior.job.lane !== job.lane ||
-      prior.job.priority !== job.priority ||
       prior.row.payload_json !== payloadJson ||
       priorRecovery !== nextRecovery ||
       prior.job.recovery?.windowMs !== job.recovery?.windowMs
@@ -799,6 +798,25 @@ export function openSqliteState(
             now,
           )
           .toArray().length === 1
+      );
+    },
+    promoteQueue: (queue, priority, now) => {
+      parseWakeTime(now);
+      return (
+        owner.sql
+          .exec(
+            `UPDATE watchdog_jobs
+                SET not_before = MIN(not_before, ?), priority = MAX(priority, ?)
+              WHERE queue_name = ? AND state = 'queued'
+                AND (not_before > ? OR priority < ?)
+              RETURNING job_id`,
+            now,
+            priority,
+            queue,
+            now,
+            priority,
+          )
+          .toArray().length > 0
       );
     },
     deferQueuedJob: (jobId, now, until) => {

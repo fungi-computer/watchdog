@@ -190,6 +190,14 @@ export type WatchdogTransactionalProjection = Readonly<{
   /** Expedite existing queued work without changing its charged attempt count. */
   expediteQueuedJob: (jobId: string, now: number) => boolean;
   /**
+   * Move one queue's queued jobs to the front of the drain: each becomes due
+   * at `now` and rises to at least `priority`. Jobs below `priority` all land
+   * on it, so they collapse to sequence order (FIFO) and none overtakes a
+   * predecessor of the same queue; a job already above `priority` keeps its
+   * higher priority and still goes first. Charged attempts are untouched.
+   */
+  promoteQueue: (queue: string, priority: number, now: number) => boolean;
+  /**
    * Hold queued work that is due at `now` until `until`, without charging an
    * attempt. Work already waiting on a later deadline is left as it is;
    * `expediteQueuedJob` makes it due again.

@@ -1,5 +1,14 @@
 # @fungi.computer/watchdog
 
+## 0.2.1
+
+### Patch Changes
+
+- Changes since 0.2.0:
+
+  - fix(hub): correct restore and promotion docs, rate-limit pending log
+  - perf(hub): open the desktop faster after a Team has been idle
+
 ## 0.2.0
 
 ### Minor Changes

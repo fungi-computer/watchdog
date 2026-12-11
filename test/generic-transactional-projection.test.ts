@@ -165,6 +165,39 @@ it("defers queued work that is due without charging an attempt, and leaves later
     // Expediting brings it back without a charged attempt.
     expect(transactional.expediteQueuedJob("due", 1_000)).toBe(true);
     expect(transactional.readJob("due")?.notBefore).toBe(1_000);
+    // Promoting a queue makes its jobs due and raises their priority; a
+    // second promotion has nothing left to change.
+    expect(transactional.promoteQueue(job.queue, 50, 500)).toBe(true);
+    expect(transactional.readJob("later")?.notBefore).toBe(500);
+    expect(transactional.promoteQueue(job.queue, 50, 500)).toBe(false);
+    expect(transactional.promoteQueue("other-queue", 50, 500)).toBe(false);
+    // Mixed priorities: those below the target collapse onto it, in sequence
+    // order; one already above keeps its higher priority.
+    const priorities = () =>
+      fixture.owner.sql
+        .exec("SELECT job_id, priority FROM watchdog_jobs ORDER BY sequence")
+        .toArray();
+    fixture.owner.transactionSync(() => {
+      transactional.enqueueAcceptedJob({
+        ...job,
+        jobId: "low",
+        priority: -3,
+        notBefore: 9_000,
+      });
+      transactional.enqueueAcceptedJob({
+        ...job,
+        jobId: "high",
+        priority: 80,
+        notBefore: 9_000,
+      });
+    });
+    expect(transactional.promoteQueue(job.queue, 60, 500)).toBe(true);
+    expect(priorities()).toEqual([
+      { job_id: "due", priority: 60 },
+      { job_id: "later", priority: 60 },
+      { job_id: "low", priority: 60 },
+      { job_id: "high", priority: 80 },
+    ]);
   } finally {
     fixture.close();
   }
