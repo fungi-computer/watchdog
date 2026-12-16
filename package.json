@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/watchdog",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "author": "Levi <levi@technomancy.dev>",
   "description": "Payload-blind durable work scheduling and settlement core",
   "type": "module",
@@ -26,6 +26,10 @@
     "./node-sqlite": {
       "types": "./dist/node-sqlite.d.ts",
       "import": "./dist/node-sqlite.js"
+    },
+    "./cloudflare": {
+      "types": "./dist/cloudflare.d.ts",
+      "import": "./dist/cloudflare.js"
     }
   },
   "files": [

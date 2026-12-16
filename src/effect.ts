@@ -513,3 +513,9 @@ export function makeRuntime(
         : new WatchdogError("store_unavailable", error),
   });
 }
+
+export {
+  DurableWakesEffect,
+  type DurableWakesEffectOptions,
+} from "./internal/durable-wakes.js";
+export { fromDurableObjectAlarm } from "./internal/durable-alarm-storage.js";

@@ -1,11 +1,8 @@
-import * as Cause from "effect/Cause";
-import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
-
 import * as core from "./effect.js";
-import { adaptPromiseWatchdogHost } from "./internal/promise-watchdog-host.js";
-import { WatchdogError } from "./internal/watchdog-error.js";
+import {
+  adaptPromiseWatchdogHost,
+  runWatchdogPromise as runPromise,
+} from "./internal/promise-watchdog-host.js";
 
 export { WatchdogError } from "./internal/watchdog-error.js";
 export { pruneSettledJobs } from "./internal/sqlite-store.js";
@@ -130,16 +127,6 @@ export type WatchdogApi = Readonly<{
     (options: WatchdogOptions): Promise<WatchdogRuntime>;
   };
 }>;
-
-const runPromise = <A>(effect: Effect.Effect<A, WatchdogError>): Promise<A> =>
-  Effect.runPromiseExit(effect).then((exit) => {
-    if (Exit.isSuccess(exit)) return exit.value;
-    const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
-    const error = failure ?? Cause.squash(exit.cause);
-    return Promise.reject(
-      error instanceof Error ? error : new Error(String(error)),
-    );
-  });
 
 function make(
   options: WatchdogOptions & { concurrentLane: string },

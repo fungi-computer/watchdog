@@ -1,3 +1,6 @@
+import * as Cause from "effect/Cause";
+import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
 import * as Effect from "effect/Effect";
 
 import type { EffectWatchdogOptions } from "../effect.js";
@@ -41,3 +44,16 @@ export const adaptPromiseWatchdogHost = (
     },
   };
 };
+
+/** Interpret one Promise-facade operation while retaining its typed error identity. */
+export const runWatchdogPromise = <A, E>(
+  effect: Effect.Effect<A, E>,
+): Promise<A> =>
+  Effect.runPromiseExit(effect).then((exit) => {
+    if (Exit.isSuccess(exit)) return exit.value;
+    const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
+    const error = failure ?? Cause.squash(exit.cause);
+    return Promise.reject(
+      error instanceof Error ? error : new Error(String(error)),
+    );
+  });

@@ -7,7 +7,8 @@
     "src/effect.ts",
     "src/d1.ts",
     "src/postgres.ts",
-    "src/node-sqlite.ts"
+    "src/node-sqlite.ts",
+    "src/cloudflare.ts"
   ],
   "tsconfig": "tsconfig.json",
   "out": "docs/api",

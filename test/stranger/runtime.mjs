@@ -5,7 +5,10 @@ import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
 
 import { Watchdog } from "@fungi.computer/watchdog";
-import { makeRuntime } from "@fungi.computer/watchdog/effect";
+import {
+  makeRuntime,
+  fromDurableObjectAlarm,
+} from "@fungi.computer/watchdog/effect";
 import * as Effect from "effect/Effect";
 
 const database = new DatabaseSync(":memory:");
@@ -77,4 +80,12 @@ try {
   database.close();
 }
 
-export const nativeConstructors = { createD1Watchdog, createPostgresWatchdog };
+export const nativeConstructors = {
+  createD1Watchdog,
+  createPostgresWatchdog,
+  DurableWakes,
+  fromDurableObjectAlarm,
+};
+
+// The Cloudflare entry point can load without global Worker types or bindings.
+import { DurableWakes } from "@fungi.computer/watchdog/cloudflare";

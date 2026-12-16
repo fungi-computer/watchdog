@@ -136,6 +136,33 @@ Entrypoints:
   database.
 - `@fungi.computer/watchdog/postgres`: a runtime over a migrated PostgreSQL
   database.
+- `@fungi.computer/watchdog/cloudflare`: `DurableWakes` composes several domain
+  owners on one native Durable Object alarm.
+
+### Share a Durable Object alarm
+
+Construct one `DurableWakes` per activation with native `ctx.storage` and an
+ordered list of owners. Each owner's `next()` returns `{ owner, due }` or
+`null`; its `drain()` owns due-work decisions, claims, retries and idempotency.
+
+Use `wakes.commit(body)` to commit synchronous local authority and alarm intent
+in one native transaction. `wakes.poke(due)` brings the shared alarm forward;
+`wakes.poke(null)` repairs it after an obligation disappears. `wakes.repair()`
+reconciles all owners, preserves an earlier committed alarm, and deletes the
+alarm when every owner is empty. Optional `recover()` runs before inspection; it
+must reconcile local state without upstream I/O.
+
+Delegate the native `alarm()` handler to `wakes.fire()`. Concurrent calls in an
+activation join one pass. Every drain gets a turn in registration order, and
+repair runs even after failure. Drain and repair failures are typed
+`WatchdogError` values whose `underlying` `AggregateError` retains every drain
+and repair failure and its original cause. Local authority errors from `commit`
+retain their identity. A later delivery or activation can run again: native
+alarms are at least once, so durable work claims remain the domain owner's
+responsibility. The optional `report(wake)` callback names each selected owner
+once per activation. Owned Effect consumers use `DurableWakesEffect` and its
+typed ports from `@fungi.computer/watchdog/effect`; both interfaces run the same
+arbiter.
 
 ## Core concepts
 

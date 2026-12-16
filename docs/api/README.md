@@ -10,6 +10,7 @@
 
 | Module                        | Description |
 | ----------------------------- | ----------- |
+| [cloudflare](cloudflare.md)   | -           |
 | [d1](d1.md)                   | -           |
 | [effect](effect.md)           | -           |
 | [index](index.md)             | -           |

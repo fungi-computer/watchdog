@@ -8,6 +8,99 @@
 
 # effect
 
+## Classes
+
+### DurableWakesEffect
+
+Canonical alarm arbitration; domain owners retain claims and due decisions.
+
+#### Constructors
+
+##### Constructor
+
+```ts
+new DurableWakesEffect(options): DurableWakesEffect;
+```
+
+###### Parameters
+
+| Parameter | Type                                                      |
+| --------- | --------------------------------------------------------- |
+| `options` | [`DurableWakesEffectOptions`](#durablewakeseffectoptions) |
+
+###### Returns
+
+[`DurableWakesEffect`](#durablewakeseffect)
+
+#### Methods
+
+##### commit()
+
+```ts
+commit<A, E>(body): Effect<A, WatchdogError | E>;
+```
+
+Atomically commit local authority and its recovery intent.
+
+###### Type Parameters
+
+| Type Parameter |
+| -------------- |
+| `A`            |
+| `E`            |
+
+###### Parameters
+
+| Parameter | Type                 |
+| --------- | -------------------- |
+| `body`    | `Effect`\<`A`, `E`\> |
+
+###### Returns
+
+`Effect`\<`A`, [`WatchdogError`](index.md#watchdogerror) \| `E`\>
+
+##### poke()
+
+```ts
+poke(due): Effect<void, WatchdogError>;
+```
+
+Bring an alarm forward, or reconcile after a contribution disappears.
+
+###### Parameters
+
+| Parameter | Type               |
+| --------- | ------------------ |
+| `due`     | `number` \| `null` |
+
+###### Returns
+
+`Effect`\<`void`, [`WatchdogError`](index.md#watchdogerror)\>
+
+##### repair()
+
+```ts
+repair(): Effect<void, WatchdogError>;
+```
+
+Preserve earlier committed intent; clear the alarm when all owners are empty.
+
+###### Returns
+
+`Effect`\<`void`, [`WatchdogError`](index.md#watchdogerror)\>
+
+##### fire()
+
+```ts
+fire(): Effect<void, WatchdogError>;
+```
+
+Join a live pass; every owner gets a turn and repair runs on every exit.
+
+###### Returns
+
+`Effect`\<`void`, [`WatchdogError`](index.md#watchdogerror)\>
+
 ## Type Aliases
 
 ### WatchdogWakeState
@@ -468,6 +561,111 @@ type ConcurrentWatchdogRuntimeEffect = WatchdogRuntimeEffect &
 ```
 
 Runtime configured with one independent host lane at construction.
+
+---
+
+### DurableWakesEffectOptions
+
+```ts
+type DurableWakesEffectOptions = object;
+```
+
+Effect-native ports for one native alarm's storage and domain owners.
+
+#### Properties
+
+##### storage
+
+```ts
+readonly storage: object;
+```
+
+###### getAlarm
+
+```ts
+readonly getAlarm: Effect.Effect<number | null, WatchdogError>;
+```
+
+###### setAlarm()
+
+```ts
+setAlarm(due): Effect<void, WatchdogError>;
+```
+
+Write an absolute native alarm time.
+
+###### Parameters
+
+| Parameter | Type     |
+| --------- | -------- |
+| `due`     | `number` |
+
+###### Returns
+
+`Effect`\<`void`, [`WatchdogError`](index.md#watchdogerror)\>
+
+###### deleteAlarm
+
+```ts
+readonly deleteAlarm: Effect.Effect<void, WatchdogError>;
+```
+
+###### transaction()
+
+```ts
+transaction<A, E>(body): Effect<A, WatchdogError | E>;
+```
+
+Commit SQL and alarm writes atomically.
+
+###### Type Parameters
+
+| Type Parameter |
+| -------------- |
+| `A`            |
+| `E`            |
+
+###### Parameters
+
+| Parameter | Type                 |
+| --------- | -------------------- |
+| `body`    | `Effect`\<`A`, `E`\> |
+
+###### Returns
+
+`Effect`\<`A`, [`WatchdogError`](index.md#watchdogerror) \| `E`\>
+
+##### sources
+
+```ts
+readonly sources: readonly object[];
+```
+
+##### recover
+
+```ts
+readonly recover: Effect.Effect<void, WatchdogError>;
+```
+
+#### Methods
+
+##### report()
+
+```ts
+report(wake): Effect<void, WatchdogError>;
+```
+
+Report a selected owner once per activation.
+
+###### Parameters
+
+| Parameter | Type                                       |
+| --------- | ------------------------------------------ |
+| `wake`    | [`DurableWake`](cloudflare.md#durablewake) |
+
+###### Returns
+
+`Effect`\<`void`, [`WatchdogError`](index.md#watchdogerror)\>
 
 ## Variables
 
@@ -1113,3 +1311,30 @@ Construct a serial owner-local runtime.
 `Effect`\<`void`, [`WatchdogError`](index.md#watchdogerror)\>; `transactional`:
 [`WatchdogTransactionalProjection`](#watchdogtransactionalprojection); \}\>,
 [`WatchdogError`](index.md#watchdogerror)\>
+
+---
+
+### fromDurableObjectAlarm()
+
+```ts
+function fromDurableObjectAlarm(storage): object;
+```
+
+Adapt native Durable Object alarm transactions for the Effect arbiter. A failed
+body rolls back SQL and alarm intent, retaining its typed Cause. The native
+transaction must finish before interruption can leave this scope.
+
+#### Parameters
+
+| Parameter | Type                                                     |
+| --------- | -------------------------------------------------------- |
+| `storage` | [`DurableWakeStorage`](cloudflare.md#durablewakestorage) |
+
+#### Returns
+
+| Name            | Type                                                                          | Description                             |
+| --------------- | ----------------------------------------------------------------------------- | --------------------------------------- |
+| `getAlarm`      | `Effect`\<`number` \| `null`, [`WatchdogError`](index.md#watchdogerror)\>     | -                                       |
+| `setAlarm()`    | (`due`) => `Effect`\<`void`, [`WatchdogError`](index.md#watchdogerror)\>      | Write an absolute native alarm time.    |
+| `deleteAlarm`   | `Effect`\<`void`, [`WatchdogError`](index.md#watchdogerror)\>                 | -                                       |
+| `transaction()` | (`body`) => `Effect`\<`A`, [`WatchdogError`](index.md#watchdogerror) \| `E`\> | Commit SQL and alarm writes atomically. |

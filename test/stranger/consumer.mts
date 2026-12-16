@@ -80,3 +80,39 @@ if (promiseFailure.more || effectFailure.more)
 export const nativeConstructors = { createD1Watchdog, createPostgresWatchdog };
 
 database.close();
+
+// Cloudflare arbitration stays separate from the Node job-runtime entry point.
+import {
+  DurableWakes,
+  type DurableWakeStorage,
+} from "@fungi.computer/watchdog/cloudflare";
+declare const storage: DurableWakeStorage;
+const wakes = new DurableWakes({
+  storage,
+  sources: [
+    {
+      next: () => null,
+      drain: () => Promise.resolve(),
+    },
+  ],
+});
+const committed: string = await wakes.commit(() => "retained");
+await wakes.poke(Date.now());
+await wakes.repair();
+await wakes.fire();
+export const wakeContract = committed;
+
+import {
+  DurableWakesEffect,
+  fromDurableObjectAlarm,
+  type DurableWakesEffectOptions,
+} from "@fungi.computer/watchdog/effect";
+declare const effectWakeOptions: DurableWakesEffectOptions;
+const effectWakes = new DurableWakesEffect({
+  ...effectWakeOptions,
+  storage: fromDurableObjectAlarm(storage),
+});
+const effectAuthority: string = await Effect.runPromise(
+  effectWakes.commit(Effect.succeed("retained")),
+);
+export const effectWakeContract = effectAuthority;

@@ -1,5 +1,15 @@
 # @fungi.computer/watchdog
 
+## 0.2.2
+
+### Patch Changes
+
+- Changes since 0.2.1:
+
+  - fix(watchdog): reconcile alarms after completed drains
+  - fix(watchdog): retain compound durable wake causes
+  - fix(watchdog): share durable alarm ownership
+
 ## 0.2.1
 
 ### Patch Changes

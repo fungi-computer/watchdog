@@ -2,6 +2,10 @@
   "expectedTarballFiles": [
     "package/LICENSE",
     "package/README.md",
+    "package/dist/cloudflare-types.d.ts",
+    "package/dist/cloudflare-types.js",
+    "package/dist/cloudflare.d.ts",
+    "package/dist/cloudflare.js",
     "package/dist/d1.d.ts",
     "package/dist/d1.js",
     "package/dist/effect.d.ts",
@@ -14,6 +18,10 @@
     "package/dist/internal/async-sql.js",
     "package/dist/internal/async-store.d.ts",
     "package/dist/internal/async-store.js",
+    "package/dist/internal/durable-alarm-storage.d.ts",
+    "package/dist/internal/durable-alarm-storage.js",
+    "package/dist/internal/durable-wakes.d.ts",
+    "package/dist/internal/durable-wakes.js",
     "package/dist/internal/identities.d.ts",
     "package/dist/internal/identities.js",
     "package/dist/internal/lane.d.ts",
@@ -35,6 +43,7 @@
     "package/dist/postgres.d.ts",
     "package/dist/postgres.js",
     "package/docs/api/README.md",
+    "package/docs/api/cloudflare.md",
     "package/docs/api/d1.md",
     "package/docs/api/effect.md",
     "package/docs/api/index.md",
@@ -97,7 +106,7 @@
           {
             "title": "API reference",
             "href": "/api/",
-            "description": "Watchdog, /effect, /node-sqlite, /d1 and /postgres entrypoints."
+            "description": "Watchdog, /effect, /cloudflare, /node-sqlite, /d1 and /postgres entrypoints."
           },
           {
             "title": "Install",
