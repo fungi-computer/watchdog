@@ -1,5 +1,13 @@
 # @fungi.computer/watchdog
 
+## 0.2.3
+
+### Patch Changes
+
+- Changes since 0.2.2:
+
+  - fix(watchdog): rearm expired durable alarms in the future
+
 ## 0.2.2
 
 ### Patch Changes

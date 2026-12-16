@@ -82,9 +82,12 @@ export class DurableWakesEffect {
                   yield* this.#options.storage.deleteAlarm;
                 return;
               }
+              const now = Date.now();
               const due = Math.min(
-                mode !== "drained" || changed ? (alarm ?? Infinity) : Infinity,
-                Math.max(Date.now() + 1, first.due),
+                (mode !== "drained" || changed) && alarm !== null && alarm > now
+                  ? alarm
+                  : Infinity,
+                Math.max(now + 1, first.due),
               );
               if (alarm !== due) yield* this.#options.storage.setAlarm(due);
               if (!this.#reported.has(first.owner)) {
