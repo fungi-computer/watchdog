@@ -502,6 +502,7 @@ Result of one bounded deep tick.
 
 ```ts
 type WatchdogLaneFailure = Readonly<{
+  state?: "running";
   lane: string;
   reason: string;
 }>;

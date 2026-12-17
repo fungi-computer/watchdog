@@ -393,10 +393,10 @@ export function openAsyncStore(database: SqlDatabase, now: () => number) {
         // Under the declared state grammar, DESC puts running before queued.
         const rows = await query(
           `UPDATE watchdog_jobs SET state='settled', outcome='failed', failure_reason=$1, lease_until=NULL, claim_token=NULL
-         WHERE job_id IN (SELECT job_id FROM watchdog_jobs WHERE lane=$2 AND state IN ('queued','running','completing')
+         WHERE job_id IN (SELECT job_id FROM watchdog_jobs WHERE lane=$2 AND state IN ('queued','running','completing') AND (CAST($4 AS TEXT) IS NULL OR state=$4)
            ORDER BY state DESC, sequence ASC LIMIT $3)
-           AND state IN ('queued','running','completing') RETURNING ${columns}`,
-          [input.reason, input.lane, laneFailureBatchSize],
+           AND state IN ('queued','running','completing') AND (CAST($4 AS TEXT) IS NULL OR state=$4) RETURNING ${columns}`,
+          [input.reason, input.lane, laneFailureBatchSize, input.state ?? null],
         );
         const jobs = rows.map((row) => {
           const parsed = parseJobRow(row);
@@ -408,8 +408,8 @@ export function openAsyncStore(database: SqlDatabase, now: () => number) {
         const more =
           (
             await query(
-              "SELECT 1 AS pending FROM watchdog_jobs WHERE lane=$1 AND state IN ('queued','running','completing') LIMIT 1",
-              [input.lane],
+              "SELECT 1 AS pending FROM watchdog_jobs WHERE lane=$1 AND state IN ('queued','running','completing') AND (CAST($2 AS TEXT) IS NULL OR state=$2) LIMIT 1",
+              [input.lane, input.state ?? null],
             )
           ).length !== 0;
         return { jobs, more };

@@ -58,11 +58,18 @@ export class DurableWakesEffect {
     return this.#repair("repair");
   }
 
+  /**
+   * `started` is when the pass began. The alarm being delivered was due no
+   * later than that; an alarm armed during the pass is later and keeps its
+   * immediate intent even after the clock passes it.
+   */
   #repair(
     mode: "repair" | "drained" | "failed",
+    started?: number,
   ): Effect.Effect<void, WatchdogError> {
     return Effect.suspend(() => {
       const intent = this.#intent;
+      const delivered = started ?? Date.now();
       return this.#options.recover.pipe(
         Effect.andThen(
           this.#options.storage.transaction(
@@ -82,12 +89,13 @@ export class DurableWakesEffect {
                   yield* this.#options.storage.deleteAlarm;
                 return;
               }
-              const now = Date.now();
               const due = Math.min(
-                (mode !== "drained" || changed) && alarm !== null && alarm > now
+                (mode !== "drained" || changed) &&
+                  alarm !== null &&
+                  alarm > delivered
                   ? alarm
                   : Infinity,
-                Math.max(now + 1, first.due),
+                Math.max(Date.now() + 1, first.due),
               );
               if (alarm !== due) yield* this.#options.storage.setAlarm(due);
               if (!this.#reported.has(first.owner)) {
@@ -133,6 +141,7 @@ export class DurableWakesEffect {
   #drain(): Effect.Effect<void, WatchdogError> {
     return Effect.uninterruptibleMask((restore) =>
       Effect.gen({ self: this }, function* () {
+        const started = Date.now();
         const causes: Cause.Cause<WatchdogError>[] = [];
         const pass = yield* Effect.exit(
           restore(
@@ -152,7 +161,7 @@ export class DurableWakesEffect {
         );
         if (Exit.isFailure(pass)) causes.push(pass.cause);
         const repaired = yield* Effect.exit(
-          this.#repair(causes.length === 0 ? "drained" : "failed"),
+          this.#repair(causes.length === 0 ? "drained" : "failed", started),
         );
         if (Exit.isFailure(repaired)) causes.push(repaired.cause);
         const reasons = causes.flatMap((cause) => cause.reasons);

@@ -1,5 +1,14 @@
 # @fungi.computer/watchdog
 
+## 0.2.4
+
+### Patch Changes
+
+- Changes since 0.2.3:
+
+  - fix(watchdog): keep immediate intent armed during a durable wake pass
+  - fix(agents): settle interrupted turns and show progress
+
 ## 0.2.3
 
 ### Patch Changes

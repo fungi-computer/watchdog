@@ -80,3 +80,26 @@ it("a failed drain preserves an earlier alarm that is still in the future", asyn
   expect(store.alarm()).toBe(1_500);
   expect(store.writes).toEqual([]);
 });
+
+it("an immediate intent committed during recovery survives the clock passing it", async () => {
+  let now = 1_000;
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  const store = alarmStore(null);
+  const wakes: DurableWakes = new DurableWakes({
+    storage: store.storage,
+    sources: [
+      {
+        next: () => ({ owner: "future", due: 60_000 }),
+        drain: () => Promise.resolve(),
+      },
+    ],
+    recover: async () => {
+      await wakes.commit(() => undefined);
+      now += 5;
+    },
+  });
+
+  await wakes.fire();
+  expect(store.alarm()).toBe(1_001);
+  expect(store.writes).toEqual([1_001]);
+});

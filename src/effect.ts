@@ -384,6 +384,8 @@ export type WatchdogTickResult =
 
 /** Owner-issued terminal lane refusal; reason is an owner code, at most 200 characters. */
 export type WatchdogLaneFailure = Readonly<{
+  /** Restrict failure to active claims; queued and completing work are retained. */
+  state?: "running";
   /** Exact opaque lane, 1 to 512 characters. */
   lane: string;
   /** Owner-defined failure code, 1 to 200 characters; never provider text. */
@@ -394,7 +396,7 @@ export type WatchdogLaneFailure = Readonly<{
 export type WatchdogLaneFailureResult = Readonly<{
   /** Number newly settled in this call, at most 256. */
   settled: number;
-  /** Whether this lane still has queued or running work. */
+  /** Whether this lane still has unsettled work matching the failure selector. */
   more: boolean;
 }>;
 

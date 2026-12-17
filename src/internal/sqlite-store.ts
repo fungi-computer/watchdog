@@ -50,6 +50,7 @@ const FailureReason = Schema.String.check(
   Schema.isMaxLength(200),
 );
 const LaneFailureSchema = Schema.Struct({
+  state: Schema.optionalKey(Schema.Literal("running")),
   lane: laneSchema,
   reason: FailureReason,
 });
@@ -971,8 +972,11 @@ export function openSqliteState(
               .exec(
                 `SELECT ${columns} FROM watchdog_jobs
              WHERE lane = ? AND state IN ('queued', 'running', 'completing')
+               AND (? IS NULL OR state=?)
              ORDER BY state DESC, sequence ASC LIMIT ?`,
                 input.lane,
+                input.state ?? null,
+                input.state ?? null,
                 laneFailureBatchSize,
               )
               .toArray();
@@ -981,9 +985,11 @@ export function openSqliteState(
               const prior = parseJobRow(row);
               owner.sql.exec(
                 `UPDATE watchdog_jobs SET state = 'settled', outcome = 'failed', failure_reason = ?, claim_token = NULL
-               WHERE job_id = ? AND state IN ('queued', 'running', 'completing')`,
+               WHERE job_id = ? AND state IN ('queued', 'running', 'completing') AND (? IS NULL OR state=?)`,
                 input.reason,
                 prior.job.jobId,
+                input.state ?? null,
+                input.state ?? null,
               );
               const settled = readJob(owner, prior.job.jobId)?.job;
               if (settled?.state !== "settled" || settled.outcome !== "failed")
@@ -994,8 +1000,10 @@ export function openSqliteState(
             const more =
               owner.sql
                 .exec(
-                  "SELECT 1 FROM watchdog_jobs WHERE lane = ? AND state IN ('queued', 'running', 'completing') LIMIT 1",
+                  "SELECT 1 FROM watchdog_jobs WHERE lane = ? AND state IN ('queued', 'running', 'completing') AND (? IS NULL OR state=?) LIMIT 1",
                   input.lane,
+                  input.state ?? null,
+                  input.state ?? null,
                 )
                 .toArray().length !== 0;
             return { jobs, more };
