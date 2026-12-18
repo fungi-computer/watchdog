@@ -1,5 +1,13 @@
 # @fungi.computer/watchdog
 
+## 0.2.7
+
+### Patch Changes
+
+- Changes since 0.2.6:
+
+  - perf(watchdog): select postgres queue heads once per claim and wake
+
 ## 0.2.6
 
 ### Patch Changes

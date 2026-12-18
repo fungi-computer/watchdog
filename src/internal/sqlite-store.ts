@@ -253,6 +253,9 @@ const columns = `sequence, job_id, queue_name, lane, priority, payload_json, not
                  recovery_max, recovery_window_ms, recovery_window_started_at, state, outcome, claim_token, recovery_count,
                  cancellation_id, failure_reason`;
 
+export const queueHeadOrder =
+  "CASE state WHEN 'queued' THEN 1 ELSE 0 END, priority DESC, sequence ASC";
+
 /** Queue order is decided before readiness; a sleeping head still owns its queue. */
 export const queuedHeadPredicate = `(cancellation_id IS NOT NULL OR NOT EXISTS (
   SELECT 1 FROM watchdog_jobs predecessor
@@ -470,8 +473,7 @@ function readQueueHead(
       `SELECT ${columns}
          FROM watchdog_jobs
         WHERE queue_name = ? AND state IN ('running', 'completing', 'queued')
-        ORDER BY CASE state WHEN 'queued' THEN 1 ELSE 0 END,
-                 priority DESC, sequence ASC
+        ORDER BY ${queueHeadOrder}
         LIMIT 1`,
       queue,
     )

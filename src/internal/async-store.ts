@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import type { WatchdogStore } from "./sqlite-store.js";
 import {
   parseJobRow,
+  queueHeadOrder,
   queuedHeadPredicate,
   parseWakeState,
   parseWakeTime,
@@ -53,6 +54,16 @@ export function openAsyncStore(database: SqlDatabase, now: () => number) {
   // have one writer and no row locks.
   const skipLocked =
     database.dialect === "postgres" ? " FOR UPDATE SKIP LOCKED" : "";
+  // PostgreSQL can hash the heads once instead of probing for a predecessor
+  // per message. Rank before readiness and row locking: a delayed or locked
+  // head still blocks its followers. Cancellations bypass queue order.
+  const queuedHead =
+    database.dialect === "postgres"
+      ? `(cancellation_id IS NOT NULL OR sequence IN (
+          SELECT DISTINCT ON (queue_name) sequence FROM watchdog_jobs
+          WHERE state IN ('queued','running','completing')
+          ORDER BY queue_name, ${queueHeadOrder}))`
+      : queuedHeadPredicate;
   const verifySchema = async () => {
     const current = await database.query({
       text:
@@ -117,7 +128,7 @@ export function openAsyncStore(database: SqlDatabase, now: () => number) {
         MIN(CASE WHEN state='running' AND lease_until > ${at(1)} THEN lease_until
           WHEN state='queued' AND cancellation_id IS NULL AND not_before > ${at(1)} THEN not_before END) AS next_wake_at
         FROM watchdog_jobs WHERE state IN ('running','completing') OR
-          (state='queued' AND ${queuedHeadPredicate})`,
+          (state='queued' AND ${queuedHead})`,
               [instant],
             )
           )[0],
@@ -167,8 +178,7 @@ export function openAsyncStore(database: SqlDatabase, now: () => number) {
         const raw = (
           await query(
             `SELECT ${columns} FROM watchdog_jobs WHERE queue_name=$1
-        AND state IN ('queued','running','completing') ORDER BY CASE state WHEN 'queued' THEN 1 ELSE 0 END,
-        priority DESC,sequence LIMIT 1`,
+        AND state IN ('queued','running','completing') ORDER BY ${queueHeadOrder} LIMIT 1`,
             [queue],
           )
         )[0];
@@ -219,7 +229,7 @@ export function openAsyncStore(database: SqlDatabase, now: () => number) {
         lease_until=CASE WHEN cancellation_id IS NULL THEN ${at(2)}+${String(leaseMs)} ELSE NULL END
         WHERE job_id=(SELECT job_id FROM watchdog_jobs WHERE state='queued'
           AND (cancellation_id IS NOT NULL OR not_before<=${at(2)})
-          AND ${queuedHeadPredicate}
+          AND ${queuedHead}
           ORDER BY priority DESC,sequence LIMIT 1${skipLocked}) AND state='queued' RETURNING ${columns}`,
             [token, now()],
           )
