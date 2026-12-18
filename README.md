@@ -153,16 +153,19 @@ alarm when every owner is empty. Optional `recover()` runs before inspection; it
 must reconcile local state without upstream I/O.
 
 Delegate the native `alarm()` handler to `wakes.fire()`. Concurrent calls in an
-activation join one pass. Every drain gets a turn in registration order, and
-repair runs even after failure. Drain and repair failures are typed
-`WatchdogError` values whose `underlying` `AggregateError` retains every drain
-and repair failure and its original cause. Local authority errors from `commit`
-retain their identity. A later delivery or activation can run again: native
-alarms are at least once, so durable work claims remain the domain owner's
-responsibility. The optional `report(wake)` callback names each selected owner
-once per activation. Owned Effect consumers use `DurableWakesEffect` and its
-typed ports from `@fungi.computer/watchdog/effect`; both interfaces run the same
-arbiter.
+activation join one drain pass and trigger a fresh deadline check before
+returning. Eligible owners run in registration order. A failed drain or deadline
+read backs off that owner for one second, doubling to a minute per activation.
+Later owner deadlines still apply. The native alarm persists across restarts.
+Repair commits healthy owners' deadlines before surfacing a read failure. Drain
+and repair failures are typed `WatchdogError` values whose `underlying`
+`AggregateError` retains every drain and repair failure and its original cause.
+Local authority errors from `commit` retain their identity. A later delivery or
+activation can run again: native alarms are at least once, so durable work
+claims remain the domain owner's responsibility. The optional `report(wake)`
+callback names each selected owner once per activation. Owned Effect consumers
+use `DurableWakesEffect` and its typed ports from
+`@fungi.computer/watchdog/effect`; both interfaces run the same arbiter.
 
 ## Core concepts
 

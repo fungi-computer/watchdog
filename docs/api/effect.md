@@ -37,7 +37,7 @@ new DurableWakesEffect(options): DurableWakesEffect;
 ##### commit()
 
 ```ts
-commit<A, E>(body): Effect<A, WatchdogError | E>;
+commit<A, E>(body, due?): Effect<A, WatchdogError | E>;
 ```
 
 Atomically commit local authority and its recovery intent.
@@ -54,6 +54,7 @@ Atomically commit local authority and its recovery intent.
 | Parameter | Type                 |
 | --------- | -------------------- |
 | `body`    | `Effect`\<`A`, `E`\> |
+| `due?`    | `number`             |
 
 ###### Returns
 

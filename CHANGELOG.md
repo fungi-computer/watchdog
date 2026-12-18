@@ -1,5 +1,14 @@
 # @fungi.computer/watchdog
 
+## 0.2.6
+
+### Patch Changes
+
+- Changes since 0.2.5:
+
+  - fix(watchdog): back off failing wake sources and repair joined deliveries
+  - fix: complete shared wake contracts and native fixture ports
+
 ## 0.2.5
 
 ### Patch Changes

@@ -39,10 +39,11 @@ new DurableWakes(options): DurableWakes;
 ##### commit()
 
 ```ts
-commit<A>(body): Promise<A>;
+commit<A>(body, due?): Promise<A>;
 ```
 
-Commit synchronous local authority and alarm intent in one native transaction.
+Commit local authority and its recovery deadline atomically. Omit `due` for a
+next-millisecond wake; an earlier native wake stays armed.
 
 ###### Type Parameters
 
@@ -55,6 +56,7 @@ Commit synchronous local authority and alarm intent in one native transaction.
 | Parameter | Type      |
 | --------- | --------- |
 | `body`    | () => `A` |
+| `due?`    | `number`  |
 
 ###### Returns
 
@@ -219,14 +221,18 @@ The domain owner retains its due decisions, claims, retries and idempotency.
 ##### next()
 
 ```ts
-next(): DurableWake | null;
+next():
+  | DurableWake
+  | Promise<DurableWake | null>
+  | null;
 ```
 
-Inspect local durable obligations; return null when none remain.
+Inspect owner-local durable obligations without upstream I/O; null when settled.
 
 ###### Returns
 
-[`DurableWake`](#durablewake) \| `null`
+\| [`DurableWake`](#durablewake) \| `Promise`\<[`DurableWake`](#durablewake) \|
+`null`\> \| `null`
 
 ##### drain()
 

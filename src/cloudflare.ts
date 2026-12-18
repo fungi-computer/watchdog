@@ -30,15 +30,18 @@ export class DurableWakes {
     this.#core = new DurableWakesEffect({
       storage: fromDurableObjectAlarm(options.storage),
       sources: options.sources.map((source) => ({
-        next: local(() => source.next()),
+        next: call(() => Promise.resolve(source.next())),
         drain: call(() => source.drain()),
       })),
       recover: call(() => options.recover?.() ?? Promise.resolve()),
       report: (wake) => local(() => options.report?.(wake)),
     });
   }
-  /** Commit synchronous local authority and alarm intent in one native transaction. */
-  commit<A>(body: () => A): Promise<A> {
+  /**
+   * Commit local authority and its recovery deadline atomically.
+   * Omit `due` for a next-millisecond wake; an earlier native wake stays armed.
+   */
+  commit<A>(body: () => A, due?: number): Promise<A> {
     return runWatchdogPromise(
       this.#core.commit(
         Effect.try({
@@ -46,6 +49,7 @@ export class DurableWakes {
           catch: (cause) =>
             cause instanceof Error ? cause : durableWakeFailure(cause),
         }),
+        due,
       ),
     );
   }

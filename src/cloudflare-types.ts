@@ -18,8 +18,8 @@ export type DurableWakeStorage = {
 
 /** The domain owner retains its due decisions, claims, retries and idempotency. */
 export type DurableWakeSource = {
-  /** Inspect local durable obligations; return null when none remain. */
-  next(): DurableWake | null;
+  /** Inspect owner-local durable obligations without upstream I/O; null when settled. */
+  next(): DurableWake | null | Promise<DurableWake | null>;
   /** Run a bounded turn, retaining this owner's claims and retry policy. */
   drain(): Promise<void>;
 };
