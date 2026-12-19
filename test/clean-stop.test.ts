@@ -189,3 +189,65 @@ it("lets durable cancellation win while a stopped claim drains", async () => {
     fixture.close();
   }
 });
+
+it("closes cleanly when its host interrupts the tick it is draining", async () => {
+  const fixture = createSqliteOwnerFixture();
+  let start: () => void = () => undefined;
+  const started = new Promise<void>((resolve) => {
+    start = resolve;
+  });
+  let finalizing: () => void = () => undefined;
+  const cleanup = new Promise<void>((resolve) => {
+    finalizing = resolve;
+  });
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const runtime = await Effect.runPromise(
+    makeRuntime({
+      owner: fixture.owner,
+      isAlive: () => Effect.succeed(false),
+      wake: { recompute: () => Effect.void },
+      executor: {
+        execute: () =>
+          Effect.sync(start).pipe(
+            Effect.andThen(Effect.never),
+            Effect.ensuring(
+              Effect.sync(finalizing).pipe(
+                Effect.andThen(Effect.promise(() => held)),
+              ),
+            ),
+          ),
+        isDrained: () => Effect.succeed(true),
+      },
+    }),
+  );
+  await Effect.runPromise(
+    runtime.ingest({
+      jobId: "host-stop",
+      queue: "q",
+      lane: "test",
+      priority: 0,
+      payload: null,
+      state: "queued",
+    }),
+  );
+  const running = Effect.runFork(runtime.tick());
+  try {
+    await started;
+    // The host stops its pass (an aborted signal) while the runtime closes:
+    // the tick it drains ends interrupted, which is a completed stop.
+    const closing = Effect.runFork(runtime.close);
+    await cleanup;
+    running.interruptUnsafe();
+    release();
+    await expect(
+      Effect.runPromise(Fiber.join(closing)),
+    ).resolves.toBeUndefined();
+  } finally {
+    release();
+    await Effect.runPromise(Fiber.interrupt(running));
+    fixture.close();
+  }
+});

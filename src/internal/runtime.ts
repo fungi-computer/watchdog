@@ -74,7 +74,16 @@ export const bindWatchdogEngine = (
     return (
       pendingTick === undefined
         ? Effect.succeed(undefined)
-        : Deferred.await(pendingTick)
+        : Deferred.await(pendingTick).pipe(
+            // The host may stop the pass running this tick (an aborted
+            // signal) while it closes us: an interrupted tick has stopped,
+            // which is the drain close waits for, not a close failure.
+            Effect.catchCause((cause) =>
+              Cause.hasInterruptsOnly(cause)
+                ? Effect.succeed(undefined)
+                : Effect.failCause(cause),
+            ),
+          )
     ).pipe(
       Effect.onExit((exit) => {
         lifecycle = "stopped";

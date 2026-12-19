@@ -1,5 +1,13 @@
 # @fungi.computer/watchdog
 
+## 0.2.8
+
+### Patch Changes
+
+- Changes since 0.2.7:
+
+  - fix(watchdog): treat an interrupted pending tick as drained on close
+
 ## 0.2.7
 
 ### Patch Changes
