@@ -1,5 +1,15 @@
 # @fungi.computer/watchdog
 
+## 0.2.9
+
+### Patch Changes
+
+- Changes since 0.2.8:
+
+  - fix(watchdog): never hold an aborted tick on its execution's cleanup
+  - fix(watchdog): hand a closing tick's job back after a deferred stop
+  - fix(watchdog): stop a cancelled run in the event that runs its tick
+
 ## 0.2.8
 
 ### Patch Changes

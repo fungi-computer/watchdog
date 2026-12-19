@@ -23,6 +23,13 @@ import { watchdogIds } from "./identities.js";
 type ActiveExecution = {
   readonly jobId: string;
   readonly fiber: Fiber.Fiber<WatchdogExecutionDecision, WatchdogError>;
+  /**
+   * Ask the tick to stop this execution. Interrupting the fiber here would run
+   * its cleanup synchronously in the caller's event; a host that drives work
+   * per event (a Durable Object request) retires that event once it answers,
+   * stranding the cleanup and the settlement the tick awaits.
+   */
+  readonly stop: () => void;
   // Durable terminal refusal won the race; tick owns cleanup, not a second settlement.
   failed?: WatchdogSettledJob;
 };
@@ -70,6 +77,10 @@ export const bindWatchdogEngine = (
     closing = done;
     lifecycle = "stopping";
     const pendingTick = currentTick;
+    // Close waits for the tick below, so the cleanup and hand-back this
+    // drives keep its event alive until they finish. If the host aborts the
+    // tick first, the tick exits without waiting and recovery settles the
+    // claim later. Callers that answer at once use stop() instead.
     activeExecution?.fiber.interruptUnsafe();
     return (
       pendingTick === undefined
@@ -131,8 +142,8 @@ export const bindWatchdogEngine = (
         const active = activeExecution;
         return active?.jobId === input.jobId
           ? Effect.sync(() => {
-              // Tick retains the fiber and awaits cleanup before settlement.
-              active.fiber.interruptUnsafe();
+              // Tick stops the fiber and awaits cleanup before settlement.
+              active.stop();
             })
           : options.wake.recompute();
       }),
@@ -144,7 +155,7 @@ export const bindWatchdogEngine = (
         const failed = result.jobs.find((job) => job.jobId === active?.jobId);
         if (active !== undefined && failed !== undefined) {
           active.failed = failed;
-          active.fiber.interruptUnsafe();
+          active.stop();
         }
         return result.jobs.length === 0
           ? Effect.void
@@ -301,9 +312,18 @@ export const bindWatchdogEngine = (
                   ),
                 ),
               );
+              // A native Promise, not a Deferred: its reaction belongs to this
+              // tick's event, wherever the stop request is made.
+              let requestStop: () => void = () => undefined;
+              const stopRequested = new Promise<void>((resolve) => {
+                requestStop = resolve;
+              });
               const owned: ActiveExecution = {
                 jobId: selection.job.jobId,
                 fiber,
+                stop: () => {
+                  requestStop();
+                },
               };
               activeExecution = owned;
               const current = yield* store.read(selection.job.jobId);
@@ -321,7 +341,20 @@ export const bindWatchdogEngine = (
                   owned.failed = current.job;
                 yield* Fiber.interrupt(fiber);
               } else yield* Deferred.succeed(start, undefined);
+              const stopper = yield* Effect.forkChild(
+                Effect.promise(() => stopRequested).pipe(
+                  Effect.andThen(Fiber.interrupt(fiber)),
+                ),
+              );
+              // An interrupted tick (its host aborted the pass) does not wait
+              // for the execution: an open runtime leaves the claim to
+              // disappearance recovery, and the child is interrupted on exit.
               const execution = yield* Fiber.await(fiber).pipe(
+                Effect.ensuring(
+                  Effect.sync(() => {
+                    stopper.interruptUnsafe();
+                  }),
+                ),
                 Effect.ensuring(
                   Effect.sync(() => {
                     if (activeExecution?.fiber === fiber)
