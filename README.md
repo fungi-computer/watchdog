@@ -366,6 +366,142 @@ deletion SQL. These helpers remove every attempt in the selected queues and
 expose no claim or settlement controls. [Carrier](../carrier/README.md) composes
 them with envelope erasure.
 
+## Weighted capacity holds
+
+`CapacityHolds` owns weighted admission independently of job execution. It
+stores IDs, unit counts, class and lifecycle metadata; keep payloads,
+environments and secrets in the caller. Existing `watchdog_jobs` rows and schema
+stay unchanged.
+
+```ts
+import { CapacityHolds } from "@fungi.computer/watchdog";
+
+const holds = await CapacityHolds.make({
+  owner, // fromNodeSqlite(database), or an owner-local SQLite adapter
+  key: "host-capacity",
+  capacity: 8,
+  pooledReserve: 1, // default; units, not number of requests
+  waitlistLimit: 4096,
+  terminalRetentionMs: 24 * 60 * 60 * 1000, // choose the caller's replay window
+  probeIntervalMs: 30_000,
+  arm: (due) => wakes.poke(due),
+  isAlive: (hold) => bootOwner.isAlive(hold.id, hold.token),
+  onAdmitted: (hold) => bootOwner.wake(hold.id, hold.token),
+});
+// Register holds in DurableWakes' sources before accepting requests.
+const result = await holds.request({ id: "boot-1", units: 2, class: "pooled" });
+if (result.status === "held") {
+  // The token identifies this admission. The receiver uses it to fence starts.
+  await holds.release(result.hold, "ready");
+}
+```
+
+### Caller authority
+
+The hold token is a generation fence, not an authorization secret.
+
+Use server-issued IDs unique per tenant and bound to the authorized tenant. For
+a shared budget, namespace IDs by tenant. The trusted server owns the key,
+checks the principal and derives IDs before calling this API. Read and request
+replay return the token to that server.
+
+Never expose read, withdraw or release directly to raw client input. Authorize
+each operation in the caller, including withdrawal by ID. The ledger is a
+trusted server-side mechanism; its token and IDs carry lifecycle identity.
+
+Each budget has one atomic ledger row. Admission, capacity accounting and all
+wake intents commit together using a compare-and-swap supported by SQLite, D1
+and PostgreSQL. Independent runtimes cannot over-admit. Contention retries are
+bounded at 64 conflicting writes, with exponential backoff and a 30-second
+operation deadline. Waiting for another writer's live wake intent does not
+consume that conflict budget. Ledger work is linear in retained identities,
+bounded by `retainedLimit` (default and private ceiling 4096, including active,
+waiting and terminal identities). A full ledger returns `ledger_full`.
+
+Set a finite, positive `terminalRetentionMs` to the caller's replay window.
+Terminal outcomes remain replayable until this age; durable wakes then compact
+them even without new traffic, including probe-interrupted holds. Mutations also
+prune expired outcomes before checking the ledger limit. The producer must stop
+retries by expiry and must never reuse an ID for a different logical operation.
+`forgetReleased` may retire a released outcome earlier only after its producer
+closes replay. Replays within the window preserve their FIFO place and terminal
+outcome.
+
+Current options win when reopening a budget: the next mutation or drain refills
+under the new policy and preserves active holds and their tokens. Lowering
+capacity below existing usage admits nothing further until sufficient units are
+released or recovered. Reconciliation re-checks queued requests against the
+current capacity and reserve. An oversized waiter ends with a persisted
+`{ status: "refused", reason: "too_large" }`, allowing its class to progress and
+pooled starts to borrow available units. Read/replay retain that refusal through
+the terminal replay window, including after capacity grows again; expiry
+compacts it automatically. All writers for one key must use the same current
+policy.
+
+Within each class, heads are FIFO. A large head blocks later smaller requests in
+that class. Priority heads are admitted first while leaving the protected pooled
+share, even without pooled demand. `pooledReserve` defaults to one unit and must
+be an integer strictly below capacity; construction rejects a budget where no
+priority request can fit, including capacity one with the default reserve. A
+priority request larger than capacity minus the configured reserve returns
+`too_large`.
+
+The oldest weighted pooled waiter expands its protected share to its unit count.
+When weighted heads cannot coexist, the classes take turns accumulating space.
+While a priority head is blocked, pooled backfill cannot repeatedly borrow
+beyond the protected share and starve it. Existing holds are never preempted;
+progress depends on holders releasing or being recovered, rather than a
+wall-clock bound.
+
+`request` returns `held`, `queued`, `released`, or a typed `refused` value
+(`waitlist_full`, `ledger_full`, `too_large`, `identity_conflict`). `release`
+accepts only the current hold token and returns true once; later or competing
+releases return false. Outcomes are `ready`, `failed`, or `interrupted`.
+`withdraw` terminally removes only a waiter. Active holds require a fenced
+release.
+
+`arm(due)` must persist an independent alarm no later than `due`, preserving an
+earlier alarm. It runs before capacity changes; failure refuses the change. An
+empty budget first persists a fenced wake intent before arming. If admission and
+its rollback both fail, the typed error retains both causes in an
+`AggregateError`. An early timer therefore sees durable work while admission SQL
+is still in flight. The admission CAS consumes that exact intent atomically with
+the new holds and wake notifications. An abandoned intent expires after 30
+seconds; its late writer is refused and its timer stops. Admissible queued heads
+also contribute a wake, so an owner disappearing during policy growth cannot
+strand existing waiters after intent expiry. Pending intents contribute a
+bounded heartbeat of at most one second (or the shorter probe interval), so an
+early timer cannot strand an accepted admission after a crash.
+
+With `DurableWakes`, use `poke(due)` and register `holds` as a source
+(`next`/`drain`). D1/PostgreSQL hosts must supply the equivalent durable timer
+delivery and run `drain` on that timer, including after restarts.
+
+On its timer, `drain` probes each due holder through the existing `isAlive` host
+contract. False terminally releases it as `interrupted`; true schedules another
+inspection. Each probe has a `probeTimeoutMs` deadline (default 5000ms, maximum
+30000ms). A thrown error or timeout reports a typed liveness failure and
+schedules another inspection; a timed-out probe's eventual result is ignored.
+After `probeFailureLimit` consecutive unanswered probes (default 3, maximum 64),
+the hold is interrupted; a successful probe resets the count. Up to eight due
+holders are probed concurrently, so a slow holder cannot delay all independent
+recoveries. Release and recovery admit all fitting heads and attempt every
+notification, even if one receiver fails. Notifications survive reopen and retry
+with the same token until acknowledged. Delivery is at least once: `onAdmitted`
+must fence/deduplicate with the token and should enqueue a wake rather than
+await the whole external operation. All public hold objects contain only the
+declared fields, even if a caller supplied additional fields at runtime.
+
+Node/owner-local SQLite initializes only its new table. D1 and PostgreSQL use
+`capacityHoldsD1Schema` / `capacityHoldsPostgresSchema` through the deployment
+migration owner before `createD1CapacityHolds` / `createPostgresCapacityHolds`.
+These are separate additive migrations and do not upgrade or rewrite job rows.
+The `/effect` entry provides `makeCapacityHolds` with Effect-native host ports,
+and `capacityHoldsEffect` adapts any owner runtime. Its error channel is
+`CapacityHoldError`, with `invalid`, `store`, `contention`, `liveness`, and
+`wake` reasons; a failed wake can follow a committed mutation, so retry by
+identity.
+
 ## API reference
 
 The generated reference is in [docs/api](docs/api/README.md). It covers four
@@ -429,6 +565,12 @@ and shared-storage leases. From the package directory:
 ```sh
 pnpm test
 ```
+
+The capacity law suite uses real Node SQLite, local D1 through Wrangler, and
+PostgreSQL 16 (`initdb` and `pg_ctl`). `BOTANICAL_TEST_POSTGRES_ROOT` can name a
+root containing `usr/lib/postgresql/16/bin` and `usr/share/postgresql/16`.
+Fixtures keep their disposable databases under the checkout's ignored
+`.botanical/` directory and stop their servers after the suite.
 
 ## Limits and errors
 

@@ -1,4 +1,9 @@
 import * as core from "./effect.js";
+import { openSqliteCapacityHolds } from "./internal/capacity-holds-sqlite.js";
+import type {
+  CapacityHoldOptions,
+  CapacityHoldsRuntime,
+} from "./internal/capacity-holds.js";
 import {
   adaptPromiseWatchdogHost,
   runWatchdogPromise as runPromise,
@@ -169,3 +174,25 @@ export {
   watchdogSqliteValueSchema,
   watchdogSqliteRowSchema,
 } from "./effect.js";
+
+export { CapacityHoldError } from "./internal/capacity-holds.js";
+export type {
+  CapacityHoldRequest,
+  CapacityHold,
+  CapacityHoldOutcome,
+  CapacityHoldOptions,
+  CapacityHoldResult,
+  CapacityHoldsRuntime,
+} from "./internal/capacity-holds.js";
+/** Public factory for weighted durable admission. */
+export type CapacityHoldsApi = Readonly<{
+  /** Open the additive capacity store on the caller's SQLite owner. */
+  make: (
+    options: CapacityHoldOptions &
+      Readonly<{ owner: core.WatchdogSqliteOwner }>,
+  ) => Promise<CapacityHoldsRuntime>;
+}>;
+/** Weighted durable admission for owner-local SQLite, including Node SQLite. */
+export const CapacityHolds: CapacityHoldsApi = /* @__PURE__ */ Object.freeze({
+  make: openSqliteCapacityHolds,
+});

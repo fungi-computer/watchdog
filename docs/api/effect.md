@@ -566,6 +566,49 @@ Runtime configured with one independent host lane at construction.
 
 ---
 
+### CapacityHoldsRuntimeEffect
+
+```ts
+type CapacityHoldsRuntimeEffect = Readonly<{
+  request: (request) => Effect.Effect<CapacityHoldResult, CapacityHoldError>;
+  read: (id) => Effect.Effect<
+    | CapacityHoldResult
+    | {
+        status: "missing";
+      },
+    CapacityHoldError
+  >;
+  release: (hold, outcome) => Effect.Effect<boolean, CapacityHoldError>;
+  withdraw: (id) => Effect.Effect<boolean, CapacityHoldError>;
+  forgetReleased: (id) => Effect.Effect<boolean, CapacityHoldError>;
+  next: Effect.Effect<DurableWake | null, CapacityHoldError>;
+  drain: Effect.Effect<void, CapacityHoldError>;
+}>;
+```
+
+Effect operations retain the same typed capacity error on every boundary.
+
+---
+
+### EffectCapacityHoldOptions
+
+```ts
+type EffectCapacityHoldOptions = Omit<
+  CapacityHoldOptions,
+  "isAlive" | "onAdmitted" | "arm"
+> &
+  Readonly<{
+    owner: WatchdogSqliteOwner;
+    isAlive: (hold) => Effect.Effect<boolean, CapacityHoldError>;
+    onAdmitted: (hold) => Effect.Effect<void, CapacityHoldError>;
+    arm: (due) => Effect.Effect<void, CapacityHoldError>;
+  }>;
+```
+
+Effect-native host ports for owner-local admission.
+
+---
+
 ### DurableWakesEffectOptions
 
 ```ts
@@ -1316,6 +1359,76 @@ Construct a serial owner-local runtime.
 
 ---
 
+### capacityHoldsEffect()
+
+```ts
+function capacityHoldsEffect(runtime): CapacityHoldsRuntimeEffect;
+```
+
+Adapt any native owner (including D1/PostgreSQL) to Effect operations.
+
+#### Parameters
+
+| Parameter | Type                                                    |
+| --------- | ------------------------------------------------------- |
+| `runtime` | [`CapacityHoldsRuntime`](index.md#capacityholdsruntime) |
+
+#### Returns
+
+[`CapacityHoldsRuntimeEffect`](#capacityholdsruntimeeffect)
+
+---
+
+### makeCapacityHolds()
+
+```ts
+function makeCapacityHolds(options): Effect<
+  Readonly<{
+    request: (request) => Effect<CapacityHoldResult, CapacityHoldError>;
+    read: (id) => Effect<
+      | CapacityHoldResult
+      | {
+          status: "missing";
+        },
+      CapacityHoldError
+    >;
+    release: (hold, outcome) => Effect<boolean, CapacityHoldError>;
+    withdraw: (id) => Effect<boolean, CapacityHoldError>;
+    forgetReleased: (id) => Effect<boolean, CapacityHoldError>;
+    next: Effect<DurableWake | null, CapacityHoldError>;
+    drain: Effect<void, CapacityHoldError>;
+  }>,
+  CapacityHoldError
+>;
+```
+
+Construct owner-local admission with Effect-native host callbacks.
+
+#### Parameters
+
+| Parameter | Type                                                      |
+| --------- | --------------------------------------------------------- |
+| `options` | [`EffectCapacityHoldOptions`](#effectcapacityholdoptions) |
+
+#### Returns
+
+`Effect`\<`Readonly`\<\{ `request`: (`request`) =>
+`Effect`\<[`CapacityHoldResult`](index.md#capacityholdresult),
+[`CapacityHoldError`](index.md#capacityholderror)\>; `read`: (`id`) =>
+`Effect`\< \| [`CapacityHoldResult`](index.md#capacityholdresult) \| \{
+`status`: `"missing"`; \}, [`CapacityHoldError`](index.md#capacityholderror)\>;
+`release`: (`hold`, `outcome`) => `Effect`\<`boolean`,
+[`CapacityHoldError`](index.md#capacityholderror)\>; `withdraw`: (`id`) =>
+`Effect`\<`boolean`, [`CapacityHoldError`](index.md#capacityholderror)\>;
+`forgetReleased`: (`id`) => `Effect`\<`boolean`,
+[`CapacityHoldError`](index.md#capacityholderror)\>; `next`:
+`Effect`\<[`DurableWake`](cloudflare.md#durablewake) \| `null`,
+[`CapacityHoldError`](index.md#capacityholderror)\>; `drain`: `Effect`\<`void`,
+[`CapacityHoldError`](index.md#capacityholderror)\>; \}\>,
+[`CapacityHoldError`](index.md#capacityholderror)\>
+
+---
+
 ### fromDurableObjectAlarm()
 
 ```ts
@@ -1340,3 +1453,45 @@ transaction must finish before interruption can leave this scope.
 | `setAlarm()`    | (`due`) => `Effect`\<`void`, [`WatchdogError`](index.md#watchdogerror)\>      | Write an absolute native alarm time.    |
 | `deleteAlarm`   | `Effect`\<`void`, [`WatchdogError`](index.md#watchdogerror)\>                 | -                                       |
 | `transaction()` | (`body`) => `Effect`\<`A`, [`WatchdogError`](index.md#watchdogerror) \| `E`\> | Commit SQL and alarm writes atomically. |
+
+## References
+
+### CapacityHoldError
+
+Re-exports [CapacityHoldError](index.md#capacityholderror)
+
+---
+
+### CapacityHoldRequest
+
+Re-exports [CapacityHoldRequest](index.md#capacityholdrequest)
+
+---
+
+### CapacityHold
+
+Re-exports [CapacityHold](index.md#capacityhold)
+
+---
+
+### CapacityHoldOutcome
+
+Re-exports [CapacityHoldOutcome](index.md#capacityholdoutcome)
+
+---
+
+### CapacityHoldOptions
+
+Re-exports [CapacityHoldOptions](index.md#capacityholdoptions)
+
+---
+
+### CapacityHoldResult
+
+Re-exports [CapacityHoldResult](index.md#capacityholdresult)
+
+---
+
+### CapacityHoldsRuntime
+
+Re-exports [CapacityHoldsRuntime](index.md#capacityholdsruntime)

@@ -116,3 +116,41 @@ const effectAuthority: string = await Effect.runPromise(
   effectWakes.commit(Effect.succeed("retained")),
 );
 export const effectWakeContract = effectAuthority;
+
+import {
+  CapacityHolds,
+  type CapacityHoldsRuntime,
+  type CapacityHoldResult,
+} from "@fungi.computer/watchdog";
+import {
+  capacityHoldsEffect,
+  type CapacityHoldsRuntimeEffect,
+} from "@fungi.computer/watchdog/effect";
+import {
+  createD1CapacityHolds,
+  capacityHoldsD1Schema,
+} from "@fungi.computer/watchdog/d1";
+import {
+  createPostgresCapacityHolds,
+  capacityHoldsPostgresSchema,
+} from "@fungi.computer/watchdog/postgres";
+const holds: CapacityHoldsRuntime = await CapacityHolds.make({
+  owner: nativeOwner,
+  key: "typed-holds",
+  capacity: 2,
+  terminalRetentionMs: 86_400_000,
+  arm: () => Promise.resolve(),
+  isAlive: () => Promise.resolve(true),
+  onAdmitted: () => Promise.resolve(),
+});
+const effectHolds: CapacityHoldsRuntimeEffect = capacityHoldsEffect(holds);
+const holdResult: CapacityHoldResult = await Effect.runPromise(
+  effectHolds.request({ id: "hold", units: 1, class: "pooled" }),
+);
+if (holdResult.status === "held") await holds.release(holdResult.hold, "ready");
+export const holdConstructors = {
+  createD1CapacityHolds,
+  capacityHoldsD1Schema,
+  createPostgresCapacityHolds,
+  capacityHoldsPostgresSchema,
+};

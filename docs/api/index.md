@@ -10,6 +10,67 @@
 
 ## Classes
 
+### CapacityHoldError
+
+Typed operational failures; refusals are returned as values instead.
+
+#### Extends
+
+- `Error`
+
+#### Constructors
+
+##### Constructor
+
+```ts
+new CapacityHoldError(reason, cause?): CapacityHoldError;
+```
+
+###### Parameters
+
+| Parameter | Type                                                                   |
+| --------- | ---------------------------------------------------------------------- |
+| `reason`  | `"invalid"` \| `"store"` \| `"wake"` \| `"contention"` \| `"liveness"` |
+| `cause?`  | `unknown`                                                              |
+
+###### Returns
+
+[`CapacityHoldError`](#capacityholderror)
+
+###### Overrides
+
+```ts
+Error.constructor;
+```
+
+#### Properties
+
+##### \_tag
+
+```ts
+readonly _tag: "CapacityHoldError" = "CapacityHoldError";
+```
+
+##### reason
+
+```ts
+readonly reason: "invalid" | "store" | "wake" | "contention" | "liveness";
+```
+
+##### cause?
+
+```ts
+readonly optional cause?: unknown;
+```
+
+###### Inherited from
+
+```ts
+Error.cause;
+```
+
+---
+
 ### WatchdogError
 
 Typed failures owned by the generic Watchdog engine.
@@ -183,6 +244,127 @@ type WatchdogApi = Readonly<{
 
 Factory for the Promise facade.
 
+---
+
+### CapacityHoldsApi
+
+```ts
+type CapacityHoldsApi = Readonly<{
+  make: (options) => Promise<CapacityHoldsRuntime>;
+}>;
+```
+
+Public factory for weighted durable admission.
+
+---
+
+### CapacityHoldRequest
+
+```ts
+type CapacityHoldRequest = Readonly<{
+  id: string;
+  units: number;
+  class: "priority" | "pooled";
+}>;
+```
+
+An opaque identity; never a payload, environment, or credential.
+
+---
+
+### CapacityHold
+
+```ts
+type CapacityHold = CapacityHoldRequest &
+  Readonly<{
+    token: string;
+  }>;
+```
+
+Generation fence returned by read/replay; never an authorization secret.
+
+---
+
+### CapacityHoldOutcome
+
+```ts
+type CapacityHoldOutcome = "ready" | "failed" | "interrupted" | "withdrawn";
+```
+
+One terminal release is retained for the configured replay window.
+
+---
+
+### CapacityHoldResult
+
+```ts
+type CapacityHoldResult =
+  | Readonly<{
+      status: "held";
+      hold: CapacityHold;
+    }>
+  | Readonly<{
+      status: "queued";
+    }>
+  | Readonly<{
+      status: "released";
+      outcome: CapacityHoldOutcome;
+    }>
+  | Readonly<{
+      status: "refused";
+      reason:
+        "waitlist_full" | "ledger_full" | "too_large" | "identity_conflict";
+    }>;
+```
+
+A replay observes its original lifecycle within the terminal replay window.
+
+---
+
+### CapacityHoldOptions
+
+```ts
+type CapacityHoldOptions = Readonly<{
+  key: string;
+  capacity: number;
+  pooledReserve?: number;
+  waitlistLimit?: number;
+  retainedLimit?: number;
+  terminalRetentionMs: number;
+  probeIntervalMs?: number;
+  probeTimeoutMs?: number;
+  probeFailureLimit?: number;
+  now?: () => number;
+  isAlive: (hold) => Promise<boolean>;
+  onAdmitted: (hold) => Promise<void>;
+  arm: (due) => Promise<void>;
+}>;
+```
+
+Hosts must arm an independent durable wake before accepting a mutation.
+
+---
+
+### CapacityHoldsRuntime
+
+```ts
+type CapacityHoldsRuntime = DurableWakeSource &
+  Readonly<{
+    request: (request) => Promise<CapacityHoldResult>;
+    read: (id) => Promise<
+      | CapacityHoldResult
+      | {
+          status: "missing";
+        }
+    >;
+    release: (hold, outcome) => Promise<boolean>;
+    withdraw: (id) => Promise<boolean>;
+    forgetReleased: (id) => Promise<boolean>;
+  }>;
+```
+
+DurableWakes source plus capacity lifecycle operations.
+
 ## Variables
 
 ### Watchdog
@@ -192,6 +374,16 @@ const Watchdog: WatchdogApi;
 ```
 
 Promise facade over the canonical Effect-owned runtime.
+
+---
+
+### CapacityHolds
+
+```ts
+const CapacityHolds: CapacityHoldsApi;
+```
+
+Weighted durable admission for owner-local SQLite, including Node SQLite.
 
 ## Functions
 

@@ -15,6 +15,12 @@ import {
   type SqlRow,
   type Statement,
 } from "./internal/async-sql.js";
+import {
+  capacityHoldsSchema,
+  createCapacityHolds,
+  type CapacityHoldOptions,
+  type CapacityHoldsRuntime,
+} from "./internal/capacity-holds.js";
 
 export type {
   AsyncWatchdogOptions,
@@ -117,4 +123,25 @@ export function purgeD1SettledJobs(
       values: [...source.values, limit],
     },
   ];
+}
+
+/** Additive capacity schema; apply through the deployment migration owner. */
+export const capacityHoldsD1Schema: readonly string[] = capacityHoldsSchema;
+/** Weighted holds on D1; no implicit schema writes or interactive transactions. */
+export function createD1CapacityHolds(
+  options: CapacityHoldOptions & Readonly<{ database: D1Database }>,
+): CapacityHoldsRuntime {
+  return createCapacityHolds(
+    {
+      dialect: "sqlite",
+      query: async (statement) =>
+        (
+          await options.database
+            .prepare(statement.text.replace(/\$(\d+)/gu, "?$1"))
+            .bind(...statement.values)
+            .all<SqlRow>()
+        ).results,
+    },
+    options,
+  );
 }

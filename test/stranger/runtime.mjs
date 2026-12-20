@@ -4,7 +4,7 @@ import { createPostgresWatchdog } from "@fungi.computer/watchdog/postgres";
 import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
 
-import { Watchdog } from "@fungi.computer/watchdog";
+import { Watchdog, CapacityHolds } from "@fungi.computer/watchdog";
 import {
   makeRuntime,
   fromDurableObjectAlarm,
@@ -25,6 +25,19 @@ const job = (suffix) => ({
 try {
   if (owner.sql.exec("SELECT 1 AS ready").one().ready !== 1)
     throw new Error("Native cursor returned the wrong row");
+  const holds = await CapacityHolds.make({
+    owner,
+    key: "stranger",
+    capacity: 2,
+    terminalRetentionMs: 86_400_000,
+    arm: () => Promise.resolve(),
+    isAlive: async () => true,
+    onAdmitted: () => Promise.resolve(),
+  });
+  const held = await holds.request({ id: "hold", units: 2, class: "pooled" });
+  assert.equal(held.status, "held");
+  assert.equal(await holds.release(held.hold, "ready"), true);
+  assert.equal(await holds.release(held.hold, "failed"), false);
   const promiseRuntime = await Watchdog.make({
     owner,
     execute: () => Promise.resolve({ kind: "completed" }),

@@ -521,3 +521,21 @@ export {
   type DurableWakesEffectOptions,
 } from "./internal/durable-wakes.js";
 export { fromDurableObjectAlarm } from "./internal/durable-alarm-storage.js";
+
+export {
+  makeCapacityHolds,
+  capacityHoldsEffect,
+} from "./internal/capacity-holds-effect.js";
+export type {
+  CapacityHoldsRuntimeEffect,
+  EffectCapacityHoldOptions,
+} from "./internal/capacity-holds-effect.js";
+export { CapacityHoldError } from "./internal/capacity-holds.js";
+export type {
+  CapacityHoldRequest,
+  CapacityHold,
+  CapacityHoldOutcome,
+  CapacityHoldOptions,
+  CapacityHoldResult,
+  CapacityHoldsRuntime,
+} from "./internal/capacity-holds.js";

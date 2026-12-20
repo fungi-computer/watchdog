@@ -10,6 +10,12 @@ import {
   schemaStatements,
   type SqlRow,
 } from "./internal/async-sql.js";
+import {
+  capacityHoldsSchema,
+  createCapacityHolds,
+  type CapacityHoldOptions,
+  type CapacityHoldsRuntime,
+} from "./internal/capacity-holds.js";
 
 export type {
   AsyncWatchdogOptions,
@@ -71,4 +77,25 @@ export function purgePostgresQueues(
       values: source.values,
     },
   ];
+}
+
+/** Additive capacity schema; apply through the deployment migration owner. */
+export const capacityHoldsPostgresSchema: readonly string[] =
+  capacityHoldsSchema;
+/** Weighted holds sharing an atomic budget across independent PostgreSQL clients. */
+export function createPostgresCapacityHolds(
+  options: CapacityHoldOptions & Readonly<{ database: Pick<Pool, "query"> }>,
+): CapacityHoldsRuntime {
+  return createCapacityHolds(
+    {
+      dialect: "postgres",
+      query: async (statement) =>
+        (
+          await options.database.query<SqlRow>(statement.text, [
+            ...statement.values,
+          ])
+        ).rows,
+    },
+    options,
+  );
 }

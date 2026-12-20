@@ -45,6 +45,16 @@ const watchdogPostgresSchema: readonly string[];
 
 Package-owned schema statements, to run through the deployment migration owner.
 
+---
+
+### capacityHoldsPostgresSchema
+
+```ts
+const capacityHoldsPostgresSchema: readonly string[] = capacityHoldsSchema;
+```
+
+Additive capacity schema; apply through the deployment migration owner.
+
 ## Functions
 
 ### createPostgresWatchdog()
@@ -88,6 +98,26 @@ Purge every attempt in the queues yielded by trusted producer SQL.
 
 readonly `Readonly`\<\{ `text`: `string`; `values`: readonly (`string` \|
 `number` \| `null`)[]; \}\>[]
+
+---
+
+### createPostgresCapacityHolds()
+
+```ts
+function createPostgresCapacityHolds(options): CapacityHoldsRuntime;
+```
+
+Weighted holds sharing an atomic budget across independent PostgreSQL clients.
+
+#### Parameters
+
+| Parameter | Type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `options` | `Readonly`\<\{ `key`: `string`; `capacity`: `number`; `pooledReserve?`: `number`; `waitlistLimit?`: `number`; `retainedLimit?`: `number`; `terminalRetentionMs`: `number`; `probeIntervalMs?`: `number`; `probeTimeoutMs?`: `number`; `probeFailureLimit?`: `number`; `now?`: () => `number`; `isAlive`: (`hold`) => `Promise`\<`boolean`\>; `onAdmitted`: (`hold`) => `Promise`\<`void`\>; `arm`: (`due`) => `Promise`\<`void`\>; \}\> & `Readonly`\<\{ `database`: `Pick`\<`Pool`, `"query"`\>; \}\> |
+
+#### Returns
+
+[`CapacityHoldsRuntime`](index.md#capacityholdsruntime)
 
 ## References
 

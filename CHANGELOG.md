@@ -1,5 +1,18 @@
 # @fungi.computer/watchdog
 
+## 0.4.0
+
+### Minor Changes
+
+- Changes since 0.3.0:
+
+  - fix(watchdog): reject oversized waiters and time out liveness probes
+  - fix(watchdog): recover policy growth across failed and abandoned arms
+  - fix(watchdog): close capacity hold review gaps
+  - fix(watchdog): tree-shake unused capacity admission
+  - fix(watchdog): fence wake intent during empty capacity admission
+  - feat(watchdog): add durable weighted capacity holds
+
 ## 0.2.9
 
 ### Patch Changes
