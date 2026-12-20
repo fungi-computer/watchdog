@@ -1,5 +1,18 @@
 # @fungi.computer/watchdog
 
+## 0.4.2
+
+### Patch Changes
+
+- Changes since 0.4.1:
+
+  - fix(tooling): pack each package once for every stranger proof
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/almanac@0.2.3
+  - @fungi.computer/cairn@0.1.2
+
 ## 0.4.1
 
 ### Patch Changes
