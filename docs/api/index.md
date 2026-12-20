@@ -335,7 +335,7 @@ type CapacityHoldOptions = Readonly<{
   probeTimeoutMs?: number;
   probeFailureLimit?: number;
   now?: () => number;
-  isAlive: (hold) => Promise<boolean>;
+  isAlive: (hold, signal) => Promise<boolean>;
   onAdmitted: (hold) => Promise<void>;
   arm: (due) => Promise<void>;
 }>;

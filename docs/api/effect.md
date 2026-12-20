@@ -599,7 +599,7 @@ type EffectCapacityHoldOptions = Omit<
 > &
   Readonly<{
     owner: WatchdogSqliteOwner;
-    isAlive: (hold) => Effect.Effect<boolean, CapacityHoldError>;
+    isAlive: (hold, signal) => Effect.Effect<boolean, CapacityHoldError>;
     onAdmitted: (hold) => Effect.Effect<void, CapacityHoldError>;
     arm: (due) => Effect.Effect<void, CapacityHoldError>;
   }>;

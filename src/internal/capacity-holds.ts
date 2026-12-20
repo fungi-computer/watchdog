@@ -65,8 +65,10 @@ export type CapacityHoldOptions = Readonly<{
   probeFailureLimit?: number;
   /** Host clock in Unix milliseconds; defaults to Date.now. */
   now?: () => number;
-  /** False releases the fenced hold; repeated failures interrupt at probeFailureLimit. */
-  isAlive: (hold: CapacityHold) => Promise<boolean>;
+  /** False releases the fenced hold; stop probing when the deadline signal aborts.
+   * Repeated failures interrupt at probeFailureLimit.
+   */
+  isAlive: (hold: CapacityHold, signal: AbortSignal) => Promise<boolean>;
   /** At least once; consumers fence/deduplicate with the hold token. */
   onAdmitted: (hold: CapacityHold) => Promise<void>;
   /** Persist an alarm no later than due; do not move an earlier alarm later.
@@ -657,7 +659,7 @@ export function createCapacityHolds(
             Effect.gen(function* () {
               const probe = yield* Effect.result(
                 Effect.tryPromise({
-                  try: () => options.isAlive(asHold(entry)),
+                  try: (signal) => options.isAlive(asHold(entry), signal),
                   catch: (cause) => new CapacityHoldError("liveness", cause),
                 }).pipe(
                   Effect.timeout(config.timeout),

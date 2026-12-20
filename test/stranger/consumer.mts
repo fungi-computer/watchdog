@@ -140,7 +140,7 @@ const holds: CapacityHoldsRuntime = await CapacityHolds.make({
   capacity: 2,
   terminalRetentionMs: 86_400_000,
   arm: () => Promise.resolve(),
-  isAlive: () => Promise.resolve(true),
+  isAlive: (_hold, signal) => Promise.resolve(!signal.aborted),
   onAdmitted: () => Promise.resolve(),
 });
 const effectHolds: CapacityHoldsRuntimeEffect = capacityHoldsEffect(holds);

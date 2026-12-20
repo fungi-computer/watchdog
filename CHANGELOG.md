@@ -1,5 +1,13 @@
 # @fungi.computer/watchdog
 
+## 0.4.1
+
+### Patch Changes
+
+- Changes since 0.4.0:
+
+  - fix(watchdog): abort timed-out capacity probes
+
 ## 0.4.0
 
 ### Minor Changes

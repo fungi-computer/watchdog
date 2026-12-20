@@ -31,7 +31,7 @@ try {
     capacity: 2,
     terminalRetentionMs: 86_400_000,
     arm: () => Promise.resolve(),
-    isAlive: async () => true,
+    isAlive: async (_hold, signal) => !signal.aborted,
     onAdmitted: () => Promise.resolve(),
   });
   const held = await holds.request({ id: "hold", units: 2, class: "pooled" });

@@ -632,6 +632,70 @@ export function capacityHoldLaws(create: () => Promise<HoldFixture>) {
     },
   );
 
+  it("recovers a waiter while its capacity-growth drain owner is stalled", async () => {
+    let entered!: () => void;
+    let resume!: () => void;
+    const started = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    let stalled = false;
+    const f = await setup({
+      capacity: 6,
+      arm: async () => {
+        if (stalled) {
+          entered();
+          await gate;
+        }
+      },
+    });
+    const active = await f.hold("active", 3);
+    const retained = await f.hold("retained", 3);
+    await f.runtime.request({ id: "waiting", units: 3, class: "priority" });
+    const constrained = await f.reopen({ capacity: 4 });
+    await constrained.release(active, "ready");
+    expect(await constrained.read("waiting")).toEqual({ status: "queued" });
+    stalled = true;
+    const growing = await f.reopen({ capacity: 6 });
+    const original = growing.drain().then(
+      () => undefined,
+      (cause: unknown) => cause,
+    );
+    await started;
+    const recovered = await f.reopen({
+      capacity: 6,
+      arm: () => Promise.resolve(),
+    });
+    let admitted: Awaited<ReturnType<CapacityHoldsRuntime["read"]>> | undefined;
+    try {
+      expect(await recovered.read("waiting")).toEqual({ status: "queued" });
+      expect(await recovered.read("retained")).toEqual({
+        status: "held",
+        hold: retained,
+      });
+      f.clock.now = 1050;
+      expect(await recovered.next()).toMatchObject({ due: 1050 });
+      await recovered.drain();
+      admitted = await recovered.read("waiting");
+      expect(admitted).toMatchObject({ status: "held" });
+      expect(f.admitted.filter((hold) => hold.id === "waiting")).toHaveLength(
+        1,
+      );
+    } finally {
+      resume();
+      expect(await original).toBeUndefined();
+    }
+    expect(await recovered.read("waiting")).toEqual(admitted);
+    expect(await recovered.read("retained")).toEqual({
+      status: "held",
+      hold: retained,
+    });
+    expect(f.admitted.filter((hold) => hold.id === "waiting")).toHaveLength(1);
+    expect(await recovered.next()).toMatchObject({ due: 1100 });
+  });
+
   it("fences a disappeared admission owner across policy growth", async () => {
     let entered!: () => void;
     let resume!: () => void;
@@ -729,6 +793,42 @@ export function capacityHoldLaws(create: () => Promise<HoldFixture>) {
     await concurrent;
     expect(failure).toBeUndefined();
     expect(await f.runtime.read("second")).toMatchObject({ status: "held" });
+  });
+
+  it("aborts timed-out probes so cooperative holders stop running", async () => {
+    const signals: AbortSignal[] = [];
+    const stopped: string[] = [];
+    const f = await setup({
+      probeTimeoutMs: 25,
+      probeFailureLimit: 1,
+      isAlive: (hold, signal) =>
+        new Promise<boolean>((_resolve, reject) => {
+          signals.push(signal);
+          signal.addEventListener(
+            "abort",
+            () => {
+              stopped.push(hold.id);
+              reject(new Error("Probe aborted"));
+            },
+            { once: true },
+          );
+        }),
+    });
+    await f.hold("stuck", 4);
+    await f.runtime.request({ id: "waiting", units: 1, class: "pooled" });
+    f.clock.now = 1100;
+    await expect(f.runtime.drain()).rejects.toMatchObject({
+      reason: "liveness",
+    });
+    expect(stopped).toEqual(["stuck"]);
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(await f.runtime.read("stuck")).toEqual({
+      status: "released",
+      outcome: "interrupted",
+    });
+    expect(await f.runtime.read("waiting")).toMatchObject({ status: "held" });
+    expect(f.alarms.at(-1)).toBe(1200);
   });
 
   it("times out never-settling probes while delivering and re-arming", async () => {

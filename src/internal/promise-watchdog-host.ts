@@ -48,8 +48,9 @@ export const adaptPromiseWatchdogHost = (
 /** Interpret one Promise-facade operation while retaining its typed error identity. */
 export const runWatchdogPromise = <A, E>(
   effect: Effect.Effect<A, E>,
+  signal?: AbortSignal,
 ): Promise<A> =>
-  Effect.runPromiseExit(effect).then((exit) => {
+  Effect.runPromiseExit(effect, { signal }).then((exit) => {
     if (Exit.isSuccess(exit)) return exit.value;
     const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
     const error = failure ?? Cause.squash(exit.cause);

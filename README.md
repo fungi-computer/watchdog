@@ -385,7 +385,7 @@ const holds = await CapacityHolds.make({
   terminalRetentionMs: 24 * 60 * 60 * 1000, // choose the caller's replay window
   probeIntervalMs: 30_000,
   arm: (due) => wakes.poke(due),
-  isAlive: (hold) => bootOwner.isAlive(hold.id, hold.token),
+  isAlive: (hold, signal) => bootOwner.isAlive(hold.id, hold.token, signal),
   onAdmitted: (hold) => bootOwner.wake(hold.id, hold.token),
 });
 // Register holds in DurableWakes' sources before accepting requests.
@@ -480,17 +480,21 @@ delivery and run `drain` on that timer, including after restarts.
 On its timer, `drain` probes each due holder through the existing `isAlive` host
 contract. False terminally releases it as `interrupted`; true schedules another
 inspection. Each probe has a `probeTimeoutMs` deadline (default 5000ms, maximum
-30000ms). A thrown error or timeout reports a typed liveness failure and
-schedules another inspection; a timed-out probe's eventual result is ignored.
-After `probeFailureLimit` consecutive unanswered probes (default 3, maximum 64),
-the hold is interrupted; a successful probe resets the count. Up to eight due
-holders are probed concurrently, so a slow holder cannot delay all independent
-recoveries. Release and recovery admit all fitting heads and attempt every
-notification, even if one receiver fails. Notifications survive reopen and retry
-with the same token until acknowledged. Delivery is at least once: `onAdmitted`
-must fence/deduplicate with the token and should enqueue a wake rather than
-await the whole external operation. All public hold objects contain only the
-declared fields, even if a caller supplied additional fields at runtime.
+30000ms). `isAlive(hold, signal)` receives an `AbortSignal` that aborts when its
+deadline expires. Hosts must pass that signal to their I/O or release probe
+resources in an abort listener. Effect-native probes are interrupted and their
+finalizers run on timeout. A thrown error or timeout reports a typed liveness
+failure and schedules another inspection; a timed-out probe's eventual result is
+ignored. After `probeFailureLimit` consecutive unanswered probes (default 3,
+maximum 64), the hold is interrupted; a successful probe resets the count. Up to
+eight due holders are probed concurrently, so a slow holder cannot delay all
+independent recoveries. Release and recovery admit all fitting heads and attempt
+every notification, even if one receiver fails. Notifications survive reopen and
+retry with the same token until acknowledged. Delivery is at least once:
+`onAdmitted` must fence/deduplicate with the token and should enqueue a wake
+rather than await the whole external operation. All public hold objects contain
+only the declared fields, even if a caller supplied additional fields at
+runtime.
 
 Node/owner-local SQLite initializes only its new table. D1 and PostgreSQL use
 `capacityHoldsD1Schema` / `capacityHoldsPostgresSchema` through the deployment

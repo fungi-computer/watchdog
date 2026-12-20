@@ -117,6 +117,48 @@ it("exposes typed Effect operations and native host ports", async () => {
   }
 });
 
+it("interrupts the native Effect probe and runs its finalizer on timeout", async () => {
+  const database = new DatabaseSync(":memory:");
+  let time = 1000;
+  let supplied: AbortSignal | undefined;
+  let finalized = false;
+  try {
+    const runtime = await Effect.runPromise(
+      makeCapacityHolds({
+        owner: fromNodeSqlite(database),
+        key: "effect-probe-abort",
+        capacity: 2,
+        terminalRetentionMs: 1000,
+        probeIntervalMs: 100,
+        probeTimeoutMs: 25,
+        now: () => time,
+        arm: () => Effect.void,
+        onAdmitted: () => Effect.void,
+        isAlive: (_hold, signal) => {
+          supplied = signal;
+          return Effect.never.pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                finalized = true;
+              }),
+            ),
+          );
+        },
+      }),
+    );
+    await Effect.runPromise(
+      runtime.request({ id: "effect", units: 1, class: "pooled" }),
+    );
+    time = 1100;
+    const failure = await Effect.runPromise(Effect.flip(runtime.drain));
+    expect(failure.reason).toBe("liveness");
+    await expect.poll(() => finalized).toBe(true);
+    expect(supplied?.aborted).toBe(true);
+  } finally {
+    database.close();
+  }
+});
+
 it("stores no caller environment or payload fields", async () => {
   const database = new DatabaseSync(":memory:");
   const notifications: unknown[] = [];

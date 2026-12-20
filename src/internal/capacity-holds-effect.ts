@@ -47,8 +47,11 @@ export type EffectCapacityHoldOptions = Omit<
 > &
   Readonly<{
     owner: WatchdogSqliteOwner;
-    /** Probe the current token; consecutive failures interrupt at probeFailureLimit. */
-    isAlive: (hold: CapacityHold) => Effect.Effect<boolean, CapacityHoldError>;
+    /** Probe the current token; deadline abort interrupts the Effect and runs finalizers. */
+    isAlive: (
+      hold: CapacityHold,
+      signal: AbortSignal,
+    ) => Effect.Effect<boolean, CapacityHoldError>;
     /** Enqueue an idempotent wake, fenced by the admission token. */
     onAdmitted: (hold: CapacityHold) => Effect.Effect<void, CapacityHoldError>;
     /** Persist an independent wake before a capacity mutation. */
@@ -86,7 +89,8 @@ export function makeCapacityHolds(
   return lift(() =>
     openSqliteCapacityHolds({
       ...options,
-      isAlive: (hold) => runWatchdogPromise(options.isAlive(hold)),
+      isAlive: (hold, signal) =>
+        runWatchdogPromise(options.isAlive(hold, signal), signal),
       onAdmitted: (hold) => runWatchdogPromise(options.onAdmitted(hold)),
       arm: (due) => runWatchdogPromise(options.arm(due)),
     }),
