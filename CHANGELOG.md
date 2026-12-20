@@ -1,5 +1,12 @@
 # @fungi.computer/watchdog
 
+## 0.4.3
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/almanac@0.2.4
+
 ## 0.4.2
 
 ### Patch Changes

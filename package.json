@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/watchdog",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "author": "Levi <levi@technomancy.dev>",
   "description": "Payload-blind durable work scheduling and settlement core",
   "type": "module",
@@ -50,7 +50,7 @@
     "@cloudflare/workers-types": "5.20260828.1",
     "pg": "8.23.0",
     "@types/pg": "8.23.1",
-    "@fungi.computer/almanac": "0.2.3"
+    "@fungi.computer/almanac": "0.2.4"
   },
   "devDependencies": {
     "@types/node": "24.13.3",
