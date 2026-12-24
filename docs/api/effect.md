@@ -273,6 +273,7 @@ type WatchdogTransactionalProjection = Readonly<{
         notBefore: number;
       }>
     | undefined;
+  readRunningJobs: (lane) => readonly WatchdogRunningJob[];
   readQueueHead: (queue) => WatchdogQueueHead;
   readLatestSettledJob: (queue) => WatchdogSettledJob | undefined;
   enqueueAcceptedJob: (job) => void;
@@ -504,6 +505,7 @@ Result of one bounded deep tick.
 ```ts
 type WatchdogLaneFailure = Readonly<{
   state?: "running";
+  except?: readonly string[];
   lane: string;
   reason: string;
 }>;

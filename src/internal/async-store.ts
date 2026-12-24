@@ -400,13 +400,25 @@ export function openAsyncStore(database: SqlDatabase, now: () => number) {
     failLane: (raw) =>
       attempt(async () => {
         const input = parseLaneFailure(raw);
+        // One parameter however many ids: hosts limit parameters per query.
+        const except = JSON.stringify(input.except ?? []);
+        const others = (parameter: string) =>
+          database.dialect === "postgres"
+            ? `job_id NOT IN (SELECT jsonb_array_elements_text(CAST(${parameter} AS jsonb)))`
+            : `job_id NOT IN (SELECT value FROM json_each(${parameter}))`;
         // Under the declared state grammar, DESC puts running before queued.
         const rows = await query(
           `UPDATE watchdog_jobs SET state='settled', outcome='failed', failure_reason=$1, lease_until=NULL, claim_token=NULL
-         WHERE job_id IN (SELECT job_id FROM watchdog_jobs WHERE lane=$2 AND state IN ('queued','running','completing') AND (CAST($4 AS TEXT) IS NULL OR state=$4)
+         WHERE job_id IN (SELECT job_id FROM watchdog_jobs WHERE lane=$2 AND state IN ('queued','running','completing') AND (CAST($4 AS TEXT) IS NULL OR state=$4) AND ${others("$5")}
            ORDER BY state DESC, sequence ASC LIMIT $3)
            AND state IN ('queued','running','completing') AND (CAST($4 AS TEXT) IS NULL OR state=$4) RETURNING ${columns}`,
-          [input.reason, input.lane, laneFailureBatchSize, input.state ?? null],
+          [
+            input.reason,
+            input.lane,
+            laneFailureBatchSize,
+            input.state ?? null,
+            except,
+          ],
         );
         const jobs = rows.map((row) => {
           const parsed = parseJobRow(row);
@@ -418,8 +430,8 @@ export function openAsyncStore(database: SqlDatabase, now: () => number) {
         const more =
           (
             await query(
-              "SELECT 1 AS pending FROM watchdog_jobs WHERE lane=$1 AND state IN ('queued','running','completing') AND (CAST($2 AS TEXT) IS NULL OR state=$2) LIMIT 1",
-              [input.lane, input.state ?? null],
+              `SELECT 1 AS pending FROM watchdog_jobs WHERE lane=$1 AND state IN ('queued','running','completing') AND (CAST($2 AS TEXT) IS NULL OR state=$2) AND ${others("$3")} LIMIT 1`,
+              [input.lane, input.state ?? null, except],
             )
           ).length !== 0;
         return { jobs, more };

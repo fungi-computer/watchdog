@@ -299,3 +299,50 @@ Called once per selected owner in this activation.
 ###### Returns
 
 `void`
+
+---
+
+### WellFormedSql
+
+```ts
+type WellFormedSql<Cursor> = Readonly<{
+  exec: (statement, ...bindings) => Cursor;
+}>;
+```
+
+A Durable Object's SQL, as far as `wellFormedSql` uses it.
+
+#### Type Parameters
+
+| Type Parameter |
+| -------------- |
+| `Cursor`       |
+
+## Functions
+
+### wellFormedSql()
+
+```ts
+function wellFormedSql<Cursor>(sql): WellFormedSql<Cursor>;
+```
+
+A Durable Object's SQL with half an emoji (a lone surrogate, left when text is
+cut in the middle) replaced by U+FFFD in every bound text. celld refuses the
+whole statement for such text; workerd stores replacement characters. Whole text
+is passed on unchanged, and so is an escape inside JSON.
+
+#### Type Parameters
+
+| Type Parameter |
+| -------------- |
+| `Cursor`       |
+
+#### Parameters
+
+| Parameter | Type                                          |
+| --------- | --------------------------------------------- |
+| `sql`     | [`WellFormedSql`](#wellformedsql)\<`Cursor`\> |
+
+#### Returns
+
+[`WellFormedSql`](#wellformedsql)\<`Cursor`\>

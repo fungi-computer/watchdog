@@ -1,5 +1,15 @@
 # @fungi.computer/watchdog
 
+## 0.4.5
+
+### Patch Changes
+
+- Changes since 0.4.4:
+
+  - fix(agents): leave an open summary to its own message after a restart
+  - fix(agents): keep an answered message finished after a restart
+  - fix(chat): save text that was cut inside an emoji
+
 ## 0.4.4
 
 ### Patch Changes

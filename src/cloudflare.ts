@@ -1,5 +1,7 @@
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import type { DurableWakesOptions } from "./cloudflare-types.js";
+import type { WatchdogSqliteValue } from "./effect.js";
 import { DurableWakesEffect } from "./internal/durable-wakes.js";
 import { runWatchdogPromise } from "./internal/promise-watchdog-host.js";
 import type { WatchdogError } from "./internal/watchdog-error.js";
@@ -13,6 +15,30 @@ export type {
   DurableWakeSource,
   DurableWakesOptions,
 } from "./cloudflare-types.js";
+
+const wellFormed = (value: WatchdogSqliteValue): WatchdogSqliteValue =>
+  Predicate.isString(value) ? value.toWellFormed() : value;
+
+/** A Durable Object's SQL, as far as `wellFormedSql` uses it. */
+export type WellFormedSql<Cursor> = Readonly<{
+  /** Run one statement with its bindings. */
+  exec: (statement: string, ...bindings: WatchdogSqliteValue[]) => Cursor;
+}>;
+
+/**
+ * A Durable Object's SQL with half an emoji (a lone surrogate, left when text
+ * is cut in the middle) replaced by U+FFFD in every bound text. celld refuses
+ * the whole statement for such text; workerd stores replacement characters.
+ * Whole text is passed on unchanged, and so is an escape inside JSON.
+ */
+export function wellFormedSql<Cursor>(
+  sql: WellFormedSql<Cursor>,
+): WellFormedSql<Cursor> {
+  return {
+    exec: (statement, ...bindings) =>
+      sql.exec(statement, ...bindings.map(wellFormed)),
+  };
+}
 
 const call = <A>(body: () => Promise<A>): Effect.Effect<A, WatchdogError> =>
   Effect.tryPromise({ try: body, catch: durableWakeFailure });

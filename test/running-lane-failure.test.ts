@@ -61,7 +61,13 @@ it.each(["native", "async"] as const)(
         await held;
         return { kind: "completed" };
       });
-      for (const jobId of ["running", "queued", "completing", "other-lane"])
+      for (const jobId of [
+        "running",
+        "queued",
+        "completing",
+        "kept",
+        "other-lane",
+      ])
         await first.ingest({
           jobId,
           queue: jobId,
@@ -81,6 +87,10 @@ it.each(["native", "async"] as const)(
       db.exec(
         "UPDATE watchdog_jobs SET state='completing',outcome='completed',claim_token='decided' WHERE job_id='completing'",
       );
+      // Another claim of the same lane, which its owner chose to keep.
+      db.exec(
+        `UPDATE watchdog_jobs SET state='running',claim_token='kept'${host === "async" ? ",lease_until=1" : ""} WHERE job_id='kept'`,
+      );
       const reopened = await open(() => {
         throw new Error("Failure must not execute work");
       });
@@ -88,9 +98,13 @@ it.each(["native", "async"] as const)(
         reopened.failLane({
           lane: "default",
           state: "running",
+          except: ["kept"],
           reason: "The Agent restarted mid-task. Ask it to continue.",
         }),
-      ).resolves.toMatchObject({ more: false });
+      ).resolves.toEqual({ settled: 1, more: false });
+      await expect(reopened.read("kept")).resolves.toMatchObject({
+        job: { state: "running" },
+      });
       await expect(reopened.read("running")).resolves.toMatchObject({
         job: {
           state: "settled",

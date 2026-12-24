@@ -49,13 +49,16 @@ const FailureReason = Schema.String.check(
   Schema.isMinLength(1),
   Schema.isMaxLength(200),
 );
+// A transition batch, not a lifetime limit on lane work; matches terminal reads.
+export const laneFailureBatchSize = 256;
 const LaneFailureSchema = Schema.Struct({
   state: Schema.optionalKey(Schema.Literal("running")),
+  except: Schema.optionalKey(
+    Schema.Array(Identifier).check(Schema.isMaxLength(laneFailureBatchSize)),
+  ),
   lane: laneSchema,
   reason: FailureReason,
 });
-// A transition batch, not a lifetime limit on lane work; matches terminal reads.
-export const laneFailureBatchSize = 256;
 
 /** One strict owner input grammar shared by the storage implementations. */
 export function parseLaneFailure(
@@ -837,6 +840,19 @@ export function openSqliteState(
           .toArray().length === 1
       );
     },
+    readRunningJobs: (lane) =>
+      owner.sql
+        .exec(
+          `SELECT ${columns} FROM watchdog_jobs
+            WHERE lane = ? AND state = 'running' ORDER BY sequence ASC LIMIT ?`,
+          lane,
+          laneFailureBatchSize,
+        )
+        .toArray()
+        .flatMap((row) => {
+          const { job } = parseJobRow(row);
+          return job.state === "running" ? [job] : [];
+        }),
     readQueueHead: (queue) => readQueueHead(owner, queue),
     readLatestSettledJob: (queue) => readLatestSettledJob(owner, queue),
     enqueueAcceptedJob: (job) => {
@@ -968,17 +984,21 @@ export function openSqliteState(
       failLane: (raw) =>
         storeEffect(() => {
           const input = parseLaneFailure(raw);
+          // One parameter however many ids: hosts limit parameters per query.
+          const except = JSON.stringify(input.except ?? []);
+          const others = "job_id NOT IN (SELECT value FROM json_each(?))";
           return owner.transactionSync(() => {
             // Under the declared state grammar, DESC puts running before queued.
             const rows = owner.sql
               .exec(
                 `SELECT ${columns} FROM watchdog_jobs
              WHERE lane = ? AND state IN ('queued', 'running', 'completing')
-               AND (? IS NULL OR state=?)
+               AND (? IS NULL OR state=?) AND ${others}
              ORDER BY state DESC, sequence ASC LIMIT ?`,
                 input.lane,
                 input.state ?? null,
                 input.state ?? null,
+                except,
                 laneFailureBatchSize,
               )
               .toArray();
@@ -1002,10 +1022,11 @@ export function openSqliteState(
             const more =
               owner.sql
                 .exec(
-                  "SELECT 1 FROM watchdog_jobs WHERE lane = ? AND state IN ('queued', 'running', 'completing') AND (? IS NULL OR state=?) LIMIT 1",
+                  `SELECT 1 FROM watchdog_jobs WHERE lane = ? AND state IN ('queued', 'running', 'completing') AND (? IS NULL OR state=?) AND ${others} LIMIT 1`,
                   input.lane,
                   input.state ?? null,
                   input.state ?? null,
+                  except,
                 )
                 .toArray().length !== 0;
             return { jobs, more };

@@ -181,6 +181,8 @@ export type WatchdogTransactionalProjection = Readonly<{
   ) =>
     | Readonly<{ state: WatchdogStoredJob["state"]; notBefore: number }>
     | undefined;
+  /** Reads the jobs of one lane that hold a claim, oldest first, at most 256. */
+  readRunningJobs: (lane: string) => readonly WatchdogRunningJob[];
   /** Reads the bounded current queue head inside an enclosing owner transaction. */
   readQueueHead: (queue: string) => WatchdogQueueHead;
   /** Reads the most recently settled job of one queue, if any. */
@@ -386,6 +388,8 @@ export type WatchdogTickResult =
 export type WatchdogLaneFailure = Readonly<{
   /** Restrict failure to active claims; queued and completing work are retained. */
   state?: "running";
+  /** Exact job ids to leave as they are, at most 256. */
+  except?: readonly string[];
   /** Exact opaque lane, 1 to 512 characters. */
   lane: string;
   /** Owner-defined failure code, 1 to 200 characters; never provider text. */
