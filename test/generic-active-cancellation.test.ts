@@ -1,7 +1,7 @@
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import { makeRuntime } from "../src/effect.js";
 import { createSqliteOwnerFixture } from "./sqlite-owner.fixture.js";
@@ -145,13 +145,9 @@ it("acknowledges durable cancellation before held execution cleanup, while tick 
     }),
   );
   try {
-    await vi.waitFor(
-      () => {
-        expect(cleanupStarted).toBe(true);
-        expect(acknowledged).toBe(true);
-      },
-      { timeout: 1_000, interval: 10 },
-    );
+    await expect
+      .poll(() => ({ cleanupStarted, acknowledged }))
+      .toEqual({ cleanupStarted: true, acknowledged: true });
   } finally {
     await Effect.runPromise(Deferred.succeed(release, undefined));
     try {

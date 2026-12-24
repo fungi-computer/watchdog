@@ -8,6 +8,7 @@ import {
   CapacityHolds,
   Watchdog,
   CapacityHoldError,
+  type CapacityHoldOptions,
   type CapacityHoldResult,
 } from "../src/index.js";
 import { makeCapacityHolds } from "../src/effect.js";
@@ -17,9 +18,11 @@ import { capacityHoldLaws } from "./capacity-holds-laws.fixture.js";
 describe("Node SQLite capacity laws", () => {
   capacityHoldLaws(() => {
     const database = new DatabaseSync(":memory:");
+    const open = (options: CapacityHoldOptions) =>
+      CapacityHolds.make({ ...options, owner: fromNodeSqlite(database) });
     return Promise.resolve({
-      open: (options) =>
-        CapacityHolds.make({ ...options, owner: fromNodeSqlite(database) }),
+      open,
+      openSnapshot: open,
       failLedgerWrites: () => {
         database.exec(
           "CREATE TRIGGER reject_holds_rollback BEFORE UPDATE ON watchdog_capacity_holds BEGIN SELECT RAISE(FAIL, 'rollback unavailable'); END",

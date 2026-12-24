@@ -10,25 +10,36 @@ import type {
 
 export type HoldFixture = {
   open: (options: CapacityHoldOptions) => Promise<CapacityHoldsRuntime>;
+  /** A runtime for reading one moment; it may fetch the ledger only once. */
+  openSnapshot: (options: CapacityHoldOptions) => Promise<CapacityHoldsRuntime>;
   close: () => Promise<void>;
   failLedgerWrites: () => Promise<void>;
 };
 
-/** Each law runs unchanged against every supported SQL owner. */
-export function capacityHoldLaws(create: () => Promise<HoldFixture>) {
-  let fixture: HoldFixture | undefined;
+/**
+ * Each law runs unchanged against every supported SQL owner. It gets a ledger
+ * key of its own, so a law that times out and keeps writing cannot reach the
+ * ledger of the next one.
+ */
+export function capacityHoldLaws(
+  create: (key: string) => Promise<HoldFixture>,
+) {
+  let laws = 0;
+  let close: HoldFixture["close"] | undefined;
   afterEach(async () => {
-    await fixture?.close();
-    fixture = undefined;
+    await close?.();
+    close = undefined;
   });
   const setup = async (overrides: Partial<CapacityHoldOptions> = {}) => {
-    fixture = await create();
+    const key = `host-${String(++laws)}`;
+    const fixture = await create(key);
+    close = fixture.close;
     const clock = { now: 1000 };
     const admitted: CapacityHold[] = [];
     const dead = new Set<string>();
     const alarms: number[] = [];
     const options: CapacityHoldOptions = {
-      key: "host",
+      key,
       capacity: 4,
       terminalRetentionMs: 86_400_000,
       probeIntervalMs: 100,
@@ -45,10 +56,9 @@ export function capacityHoldLaws(create: () => Promise<HoldFixture>) {
       ...overrides,
     };
     const runtime = await fixture.open(options);
-    const reopen = (changes: Partial<CapacityHoldOptions> = {}) => {
-      if (fixture === undefined) throw new Error("Missing fixture");
-      return fixture.open({ ...options, ...changes });
-    };
+    const reopen = (changes: Partial<CapacityHoldOptions> = {}) =>
+      fixture.open({ ...options, ...changes });
+    const snapshot = () => fixture.openSnapshot(options);
     const hold = async (
       id: string,
       units = 1,
@@ -58,7 +68,18 @@ export function capacityHoldLaws(create: () => Promise<HoldFixture>) {
       if (answer.status !== "held") throw new Error(`Expected held: ${id}`);
       return answer.hold;
     };
-    return { runtime, reopen, hold, clock, dead, alarms, admitted };
+    return {
+      key,
+      failLedgerWrites: fixture.failLedgerWrites,
+      runtime,
+      reopen,
+      snapshot,
+      hold,
+      clock,
+      dead,
+      alarms,
+      admitted,
+    };
   };
 
   it("retains holds and FIFO waiters across an owner reopen", async () => {
@@ -100,7 +121,7 @@ export function capacityHoldLaws(create: () => Promise<HoldFixture>) {
     await f.runtime.request({ id: "waiting", units: 4, class: "pooled" });
     f.dead.add("dead");
     expect(await f.runtime.next()).toEqual({
-      owner: "capacity:host",
+      owner: `capacity:${f.key}`,
       due: 1100,
     });
     f.clock.now = 1100;
@@ -235,7 +256,9 @@ export function capacityHoldLaws(create: () => Promise<HoldFixture>) {
         });
       });
       await Promise.all(requests);
-      const rows = await Promise.all(ids.map((id) => f.runtime.read(id)));
+      const snapshot = await f.snapshot();
+      const rows = await Promise.all(ids.map((id) => snapshot.read(id)));
+      expect(rows.filter((row) => row.status === "missing")).toEqual([]);
       const holds = rows.flatMap((row) =>
         row.status === "held" ? [row.hold] : [],
       );
@@ -248,7 +271,14 @@ export function capacityHoldLaws(create: () => Promise<HoldFixture>) {
           .map((hold) => other.release(hold, "ready")),
       );
     }
-  }, 30000);
+    // Both owners must see exactly what the last snapshot shows.
+    const last = await f.snapshot();
+    const rows = await Promise.all(ids.map((id) => last.read(id)));
+    for (const runtime of [f.runtime, other])
+      expect(await Promise.all(ids.map((id) => runtime.read(id)))).toEqual(
+        rows,
+      );
+  });
 
   it("bounds the waitlist with a typed refusal", async () => {
     const f = await setup({ waitlistLimit: 1 });
@@ -347,15 +377,12 @@ export function capacityHoldLaws(create: () => Promise<HoldFixture>) {
 
   it("bounds parallel probes so a slow holder cannot block independent recovery", async () => {
     let slowEntered!: () => void;
-    let fastEntered!: () => void;
     let resumeSlow!: () => void;
     let resumeFast!: () => void;
     const slowStarted = new Promise<void>((resolve) => {
       slowEntered = resolve;
     });
-    const fastStarted = new Promise<void>((resolve) => {
-      fastEntered = resolve;
-    });
+    let fastStarted = false;
     const slowGate = new Promise<void>((resolve) => {
       resumeSlow = resolve;
     });
@@ -373,7 +400,7 @@ export function capacityHoldLaws(create: () => Promise<HoldFixture>) {
           slowEntered();
           await slowGate;
         } else {
-          fastEntered();
+          fastStarted = true;
           await fastGate;
         }
         active--;
@@ -385,28 +412,17 @@ export function capacityHoldLaws(create: () => Promise<HoldFixture>) {
     f.clock.now = 1100;
     const drain = f.runtime.drain();
     await slowStarted;
-    let progressed: boolean;
     try {
-      progressed = await Promise.race([
-        fastStarted.then(() => true),
-        new Promise<false>((resolve) =>
-          setTimeout(() => {
-            resolve(false);
-          }, 1000),
-        ),
-      ]);
+      await expect.poll(() => fastStarted).toBe(true);
       resumeFast();
-      if (progressed) {
-        await expect
-          .poll(async () => (await f.runtime.read("fast-0")).status)
-          .toBe("released");
-      }
+      await expect
+        .poll(async () => (await f.runtime.read("fast-0")).status)
+        .toBe("released");
     } finally {
       resumeFast();
       resumeSlow();
       await drain;
     }
-    expect(progressed).toBe(true);
     expect(peak).toBeGreaterThan(1);
     expect(peak).toBeLessThanOrEqual(8);
   });
@@ -415,8 +431,7 @@ export function capacityHoldLaws(create: () => Promise<HoldFixture>) {
     const armFailure = new Error("arm failed before admission");
     const f = await setup({
       arm: async () => {
-        if (fixture === undefined) throw new Error("Missing fixture");
-        await fixture.failLedgerWrites();
+        await f.failLedgerWrites();
         throw armFailure;
       },
     });
@@ -856,22 +871,18 @@ export function capacityHoldLaws(create: () => Promise<HoldFixture>) {
     const active = await f.runtime.read("stuck");
     deliver = true;
     const boundedDrain = async (runtime: CapacityHoldsRuntime) => {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        return await Promise.race([
-          runtime.drain().then(
-            () => ({ status: "ok" as const }),
-            (cause: unknown) => ({ status: "error" as const, cause }),
-          ),
-          new Promise<{ status: "hung" }>((resolve) => {
-            timer = setTimeout(() => {
-              resolve({ status: "hung" });
-            }, 2000);
-          }),
-        ]);
-      } finally {
-        if (timer !== undefined) clearTimeout(timer);
-      }
+      let settled = false;
+      const outcome = runtime
+        .drain()
+        .then(
+          () => ({ status: "ok" as const }),
+          (cause: unknown) => ({ status: "error" as const, cause }),
+        )
+        .finally(() => {
+          settled = true;
+        });
+      await expect.poll(() => settled).toBe(true);
+      return outcome;
     };
     f.clock.now = 1100;
     const first = await boundedDrain(f.runtime);

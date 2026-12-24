@@ -15,6 +15,8 @@ beforeAll(async () => {
     configPath: "test/capacity-holds.wrangler.jsonc",
     persist: { path: directory },
   });
+  for (const statement of capacityHoldsD1Schema)
+    await proxy.env.DB.prepare(statement).run();
 });
 afterAll(async () => {
   await proxy?.dispose();
@@ -22,23 +24,38 @@ afterAll(async () => {
     rmSync(directory, { recursive: true, force: true });
 });
 describe("D1 capacity laws", () => {
-  capacityHoldLaws(async () => {
+  capacityHoldLaws((key) => {
     const database = proxy?.env.DB;
     if (database === undefined) throw new Error("D1 fixture not started");
-    await database.exec("DROP TABLE IF EXISTS watchdog_capacity_holds");
-    for (const statement of capacityHoldsD1Schema)
-      await database.prepare(statement).run();
-    return {
+    return Promise.resolve({
       open: (options) =>
         Promise.resolve(createD1CapacityHolds({ ...options, database })),
+      // Every D1 call crosses into workerd, so all reads share one answer.
+      openSnapshot: (options) => {
+        let answer;
+        const once = {
+          prepare: (text) => ({
+            bind: (...values) => ({
+              all: () =>
+                (answer ??= database
+                  .prepare(text)
+                  .bind(...values)
+                  .all()),
+            }),
+          }),
+        };
+        return Promise.resolve(
+          createD1CapacityHolds({ ...options, database: once }),
+        );
+      },
       failLedgerWrites: async () => {
         await database
           .prepare(
-            "CREATE TRIGGER reject_holds_rollback BEFORE UPDATE ON watchdog_capacity_holds BEGIN SELECT RAISE(FAIL, 'rollback unavailable'); END",
+            `CREATE TRIGGER reject_holds_rollback BEFORE UPDATE ON watchdog_capacity_holds WHEN OLD.budget_key='${key}' BEGIN SELECT RAISE(FAIL, 'rollback unavailable'); END`,
           )
           .run();
       },
       close: () => Promise.resolve(),
-    };
+    });
   });
 });

@@ -8,6 +8,8 @@ import {
   capacityHoldsPostgresSchema,
   createPostgresCapacityHolds,
 } from "../src/postgres.js";
+import { hangLimitMs } from "../../../tooling/repository/scripts/test-limits.mjs";
+import type { CapacityHoldOptions } from "../src/index.js";
 import { capacityHoldLaws } from "./capacity-holds-laws.fixture.js";
 
 const pg = process.env.BOTANICAL_TEST_POSTGRES_ROOT ?? "/";
@@ -20,7 +22,7 @@ let directory: string | undefined;
 let socketDirectory: string | undefined;
 let pool: Pool | undefined;
 const errors: Error[] = [];
-beforeAll(() => {
+beforeAll(async () => {
   const scratch = resolve("../../.botanical/watchdog-holds");
   mkdirSync(scratch, { recursive: true });
   directory = mkdtempSync(`${scratch}/pg-`);
@@ -35,7 +37,7 @@ beforeAll(() => {
       "postgres",
       "--auth=trust",
     ],
-    { stdio: "ignore", env: commandEnvironment, timeout: 20000 },
+    { stdio: "ignore", env: commandEnvironment, timeout: hangLimitMs },
   );
   // Unix sockets must stay short even when CI has a long checkout path.
   socketDirectory = mkdtempSync(resolve(tmpdir(), "watchdog-holds-"));
@@ -52,10 +54,12 @@ beforeAll(() => {
       "-w",
       "start",
     ],
-    { stdio: "ignore", env: commandEnvironment, timeout: 20000 },
+    { stdio: "ignore", env: commandEnvironment, timeout: hangLimitMs },
   );
   pool = new Pool({ host, user: "postgres", database: "postgres" });
   pool.on("error", (error) => errors.push(error));
+  for (const statement of capacityHoldsPostgresSchema)
+    await pool.query(statement);
 });
 afterAll(async () => {
   try {
@@ -67,7 +71,7 @@ afterAll(async () => {
       execFileSync(
         "pg_ctl",
         ["-D", `${directory}/data`, "-m", "fast", "-w", "stop"],
-        { stdio: "ignore", env: commandEnvironment, timeout: 20000 },
+        { stdio: "ignore", env: commandEnvironment, timeout: hangLimitMs },
       );
   } finally {
     if (directory !== undefined)
@@ -78,22 +82,21 @@ afterAll(async () => {
   if (errors[0] !== undefined) throw errors[0];
 });
 describe("PostgreSQL capacity laws", () => {
-  capacityHoldLaws(async () => {
+  capacityHoldLaws((key) => {
     const database = pool;
     if (database === undefined) throw new Error("Postgres fixture not started");
-    await database.query("DROP TABLE IF EXISTS watchdog_capacity_holds");
-    for (const statement of capacityHoldsPostgresSchema)
-      await database.query(statement);
-    return {
-      open: (options) =>
-        Promise.resolve(createPostgresCapacityHolds({ ...options, database })),
+    const open = (options: CapacityHoldOptions) =>
+      Promise.resolve(createPostgresCapacityHolds({ ...options, database }));
+    return Promise.resolve({
+      open,
+      openSnapshot: open,
       failLedgerWrites: async () => {
         await database.query(`CREATE OR REPLACE FUNCTION reject_holds_rollback() RETURNS trigger LANGUAGE plpgsql AS $$
           BEGIN RAISE EXCEPTION 'rollback unavailable'; END; $$;
           CREATE TRIGGER reject_holds_rollback BEFORE UPDATE ON watchdog_capacity_holds
-          FOR EACH ROW EXECUTE FUNCTION reject_holds_rollback()`);
+          FOR EACH ROW WHEN (OLD.budget_key='${key}') EXECUTE FUNCTION reject_holds_rollback()`);
       },
       close: () => Promise.resolve(),
-    };
+    });
   });
 });
