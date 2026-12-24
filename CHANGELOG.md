@@ -1,5 +1,13 @@
 # @fungi.computer/watchdog
 
+## 0.4.4
+
+### Patch Changes
+
+- Changes since 0.4.3:
+
+  - fix(watchdog): keep what a failed drain's execution failed with
+
 ## 0.4.3
 
 ### Patch Changes

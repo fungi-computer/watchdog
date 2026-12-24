@@ -4,6 +4,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as Schema from "effect/Schema";
 import type {
   EffectWatchdogOptions,
   WatchdogRuntimeEffect,
@@ -42,6 +43,35 @@ function failureReasonOf(cause: Cause.Cause<WatchdogError>): string {
   if (Cause.hasInterruptsOnly(cause)) return "execution_interrupted";
   const failure = Cause.findErrorOption(cause);
   return failure._tag === "Some" ? failure.value.cause : "execution_defect";
+}
+
+const errorFactsSchema = Schema.Struct({
+  name: Schema.String.check(Schema.isPattern(/^[A-Za-z_$][\w$.]{0,63}$/u)),
+});
+const frameSchema = Schema.String.check(Schema.isPattern(/^\s+at\s/u));
+
+/**
+ * What an execution failed with, safe for any log: the error's class and stack
+ * positions. Its message can quote what a person wrote or where they keep it,
+ * so it never travels on.
+ */
+function executionFailureFacts(cause: Cause.Cause<unknown>): Error {
+  const thrown = Cause.squash(cause);
+  const facts = new Error();
+  const named = Schema.decodeUnknownOption(errorFactsSchema)(thrown);
+  facts.name = named._tag === "Some" ? named.value.name : "NonError";
+  // Frames are read only after the exact header, which holds the message.
+  const stack = thrown instanceof Error ? (thrown.stack ?? "") : "";
+  const header = Error.prototype.toString.call(facts);
+  const own =
+    thrown instanceof Error ? Error.prototype.toString.call(thrown) : header;
+  facts.stack = [
+    header,
+    ...(stack.startsWith(own) ? stack.slice(own.length).split("\n") : [])
+      .filter(Schema.is(frameSchema))
+      .slice(0, 8),
+  ].join("\n");
+  return facts;
 }
 
 type Selection =
@@ -376,7 +406,15 @@ export const bindWatchdogEngine = (
                     (yield* options.executor.isDrained?.(selection.job) ??
                       Effect.succeed(false)));
                 if (!drained)
-                  return yield* Effect.fail(new WatchdogError("drain_failed"));
+                  return yield* Effect.fail(
+                    new WatchdogError(
+                      "drain_failed",
+                      // None for custody that did not drain: only interrupted.
+                      Cause.hasInterruptsOnly(execution.cause)
+                        ? undefined
+                        : executionFailureFacts(execution.cause),
+                    ),
+                  );
                 const handoff = yield* store.handoffExactClaim({
                   jobId: selection.job.jobId,
                   claimToken: selection.claimToken,

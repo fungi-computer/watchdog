@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { expect, it } from "vitest";
@@ -93,7 +94,9 @@ it("retains a claim when interrupted execution cleanup fails", async () => {
         execute: () =>
           Effect.sync(start).pipe(
             Effect.andThen(Effect.never),
-            Effect.ensuring(Effect.die("cleanup failed")),
+            Effect.ensuring(
+              Effect.die(new TypeError("cannot write /teams/acme/chat: hello")),
+            ),
           ),
         isDrained: () => Effect.succeed(true),
       },
@@ -112,9 +115,16 @@ it("retains a claim when interrupted execution cleanup fails", async () => {
   const running = Effect.runFork(runtime.tick());
   try {
     await started;
-    await expect(Effect.runPromise(runtime.close)).rejects.toMatchObject({
+    const failure: unknown = await Effect.runPromise(runtime.close).catch(
+      (error: unknown) => error,
+    );
+    // The log names what failed and where, never what its message said.
+    expect(failure).toMatchObject({
       cause: "drain_failed",
+      underlying: { name: "TypeError", message: "" },
     });
+    expect(inspect(failure, { depth: 5 })).toContain("clean-stop.test.ts");
+    expect(inspect(failure, { depth: 5 })).not.toMatch(/acme|hello|cannot/u);
     expect(
       await Effect.runPromise(runtime.read("failed-cleanup")),
     ).toMatchObject({ job: { state: "running" } });

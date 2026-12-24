@@ -15,7 +15,7 @@ beforeAll(async () => {
     configPath: "test/capacity-holds.wrangler.jsonc",
     persist: { path: directory },
   });
-}, 30000);
+});
 afterAll(async () => {
   await proxy?.dispose();
   if (directory !== undefined)

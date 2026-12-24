@@ -56,7 +56,7 @@ beforeAll(() => {
   );
   pool = new Pool({ host, user: "postgres", database: "postgres" });
   pool.on("error", (error) => errors.push(error));
-}, 30000);
+});
 afterAll(async () => {
   try {
     await pool?.end();
