@@ -102,7 +102,7 @@ asks your liveness probe what happened and recovers the work.
 npm install @fungi.computer/watchdog
 ```
 
-Then run the quick start below: one short file, in-memory `node:sqlite` on Node
+Then run the quick start above: one short file, in-memory `node:sqlite` on Node
 24, no other setup.
 
 Watchdog never looks inside a job. The payload, queue name and lane are opaque
@@ -119,8 +119,7 @@ synchronous SQLite owner, such as a Cloudflare Durable Object's storage or
 
 Watchdog is ESM-only. The SQLite entrypoint runs anywhere you have a synchronous
 SQLite handle, such as Cloudflare Durable Object storage or `node:sqlite` in
-Node 24. Its runtime dependencies include Cairn, `effect`, `pg`, `@types/pg` and
-`@cloudflare/workers-types`, which npm installs for you.
+Node 24. npm installs its runtime dependencies for you.
 
 Entrypoints:
 
@@ -213,10 +212,10 @@ heads report it as `running` until settlement commits; `read(jobId)` reports
 
 **Disappearance recovery.** After pending completion, a tick checks the oldest
 running claim. If `isAlive` returns `false`, the execution is gone. A job with
-recovery budget left goes back to `queued`. Otherwise it settles as
-`interrupted`. If `isAlive` throws, Watchdog does not guess. The claim stays as
-it is, and an otherwise idle tick reports
-`{ status: "liveness_unknown", jobId, reason }`.
+recovery budget left goes back to `queued`, and that tick returns
+`{ status: "requeued", jobId }`. Otherwise it settles as `interrupted`. If
+`isAlive` throws, Watchdog does not guess. The claim stays as it is, and an
+otherwise idle tick reports `{ status: "liveness_unknown", jobId, reason }`.
 
 An optional positive `windowMs` resets the count when that much time has elapsed
 since the first charged recovery in the current window. Clock rollback does not
@@ -229,8 +228,7 @@ exact claim without charging recovery. An absent or false drain answer leaves
 the claim running and fails with `drain_failed`; reopening treats it as an
 unexpected disappearance. Durable cancellation wins over the handoff. An
 already-decided completion continues settlement. Further ticks return `stopped`.
-The production caller is Shiitake, whose run scope supplies bounded model/tool
-cleanup evidence. Promise runtimes do not expose this lifecycle operation.
+Promise runtimes do not expose this lifecycle operation.
 
 **Cancellation.** `cancel({ jobId, cancellationId })` records a durable
 cancellation. A queued job settles as `cancelled` on its next tick. A job the
@@ -289,9 +287,9 @@ either an attempt ceiling or absolute deadline. Watchdog increments
 `attempt_count` and records the fallback due time before execution. The executor
 receives the reserved attempt, returns `retry` to retain the same work, and
 receives an exhausted context without another receiver attempt when the budget
-ends. Delivery disappearance retains that charge and does not borrow Agent
-recovery quotas. The native Effect executor's `replaySafe` predicate is for work
-whose entire effect is one owner transaction, such as extension timers.
+ends. A delivery that disappears keeps that charge; it does not use the job's
+recovery budget. The Effect executor's `replaySafe` predicate is for work whose
+whole effect is one transaction in your own database.
 
 ## Concurrent owner-local delivery
 
@@ -363,8 +361,9 @@ at-least-once.
 statements for queues selected by trusted producer SQL. The caller joins them to
 its native batch or transaction, and Watchdog stays the only owner of job
 deletion SQL. These helpers remove every attempt in the selected queues and
-expose no claim or settlement controls. [Carrier](../carrier/README.md) composes
-them with envelope erasure.
+expose no claim or settlement controls.
+[Carrier](https://github.com/fungi-computer/carrier) composes them with envelope
+erasure.
 
 ## Weighted capacity holds
 
@@ -508,9 +507,11 @@ identity.
 
 ## API reference
 
-The generated reference is in [docs/api](docs/api/README.md). It covers four
+The generated reference is in [docs/api](docs/api/README.md). It covers six
 modules:
 
+- `@fungi.computer/watchdog/cloudflare`: `DurableWakes`, which shares one
+  Durable Object alarm between several owners.
 - `@fungi.computer/watchdog`: `Watchdog.make`, `WatchdogRuntime`,
   `WatchdogOptions`, `WatchdogError`, and the job, result and SQLite owner types
   with their Effect schemas.
@@ -569,12 +570,6 @@ and shared-storage leases. From the package directory:
 ```sh
 pnpm test
 ```
-
-The capacity law suite uses real Node SQLite, local D1 through Wrangler, and
-PostgreSQL 16 (`initdb` and `pg_ctl`). `BOTANICAL_TEST_POSTGRES_ROOT` can name a
-root containing `usr/lib/postgresql/16/bin` and `usr/share/postgresql/16`.
-Fixtures keep their disposable databases under the checkout's ignored
-`.botanical/` directory and stop their servers after the suite.
 
 ## Limits and errors
 

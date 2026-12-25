@@ -1,5 +1,19 @@
 # @fungi.computer/watchdog
 
+## 0.5.1
+
+### Patch Changes
+
+- Changes since 0.5.0:
+
+  - fix(readmes): commands that work and claims that are true
+  - fix(watchdog): fix README links and directions
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/almanac@0.2.5
+  - @fungi.computer/cairn@0.1.3
+
 ## 0.5.0
 
 ### Minor Changes
