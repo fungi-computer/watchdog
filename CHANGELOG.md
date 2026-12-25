@@ -1,5 +1,14 @@
 # @fungi.computer/watchdog
 
+## 0.5.0
+
+### Minor Changes
+
+- Changes since 0.4.5:
+
+  - fix(deps): update undici, the MCP server, Wrangler, semver and smol-toml
+  - feat(agents): send a waiting message now
+
 ## 0.4.5
 
 ### Patch Changes

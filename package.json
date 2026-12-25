@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/watchdog",
-  "version": "0.4.5",
+  "version": "0.5.0",
   "author": "Levi <levi@technomancy.dev>",
   "description": "Payload-blind durable work scheduling and settlement core",
   "type": "module",
@@ -56,7 +56,7 @@
     "@types/node": "24.13.3",
     "typescript": "5.9.3",
     "vitest": "4.1.11",
-    "wrangler": "4.159.0"
+    "wrangler": "4.171.0"
   },
   "botanical": {
     "role": "package",

@@ -277,6 +277,7 @@ type WatchdogTransactionalProjection = Readonly<{
   readQueueHead: (queue) => WatchdogQueueHead;
   readLatestSettledJob: (queue) => WatchdogSettledJob | undefined;
   enqueueAcceptedJob: (job) => void;
+  withdrawQueuedJob: (jobId) => boolean;
   expediteQueuedJob: (jobId, now) => boolean;
   promoteQueue: (queue, priority, now) => boolean;
   deferQueuedJob: (jobId, now, until) => boolean;

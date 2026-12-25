@@ -189,6 +189,11 @@ export type WatchdogTransactionalProjection = Readonly<{
   readLatestSettledJob: (queue: string) => WatchdogSettledJob | undefined;
   /** Applies the same durable queued-row mutation as store.ingest. */
   enqueueAcceptedJob: (job: WatchdogQueuedJob) => void;
+  /**
+   * Take back a job that has not started, for an owner that gives its work to
+   * a running job. False when it is not queued any more or is being cancelled.
+   */
+  withdrawQueuedJob: (jobId: string) => boolean;
   /** Expedite existing queued work without changing its charged attempt count. */
   expediteQueuedJob: (jobId: string, now: number) => boolean;
   /**

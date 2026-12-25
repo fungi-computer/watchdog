@@ -858,6 +858,14 @@ export function openSqliteState(
     enqueueAcceptedJob: (job) => {
       enqueue(owner, project, job);
     },
+    withdrawQueuedJob: (jobId) => {
+      const prior = readJob(owner, jobId);
+      if (prior?.job.state !== "queued" || prior.row.cancellation_id !== null)
+        return false;
+      owner.sql.exec("DELETE FROM watchdog_jobs WHERE job_id = ?", jobId);
+      projectQueue(owner, project, prior.job.queue);
+      return true;
+    },
     recordCancellationIntent: (intent) =>
       recordCancellationIntent(owner, project, intent),
   });
